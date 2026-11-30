@@ -183,9 +183,11 @@ html[data-theme="dark"] .site-header {
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
 }
 
-/* Logo tách nền đặt ở giữa header */
+/* Logo tách nền đặt ở giữa header - chỉ scale hình, không đổi chiều cao panel */
 .header-logo {
-  height: 165px;
+  height: 110px;
+  transform: scale(1.5);
+  transform-origin: center;
   width: auto;
   flex-shrink: 0;
   margin: 0 auto;
@@ -1580,7 +1582,7 @@ html[data-theme="dark"] .station-chip.is-selected {
   }
 
   .header-logo {
-    height: 126px;
+    height: 84px;
     margin: 0 auto;
   }
 
