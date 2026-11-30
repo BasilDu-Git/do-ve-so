@@ -192,6 +192,20 @@ html[data-theme="dark"] .site-header {
   flex-shrink: 0;
   margin: 0 auto;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
+  align-self: center;
+}
+
+/* 3 dòng chữ bên trái dàn đều trên - dưới theo đúng zone đỉnh/đáy logo */
+.brand-text {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.brand-text h1,
+.brand-text p {
+  margin: 0;
 }
 
 /* 3 chữ tagline 3 màu khác nhau, dấu "-" giữ màu trắng */
