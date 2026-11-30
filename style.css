@@ -173,7 +173,7 @@ body {
 .site-header {
   background: linear-gradient(135deg, #9f1218 0%, #d91f26 55%, #b8171d 100%);
   color: #ffffff;
-  padding: 18px 0;
+  padding: 10px 0;
   box-shadow: 0 4px 20px rgba(159, 18, 24, 0.24);
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
