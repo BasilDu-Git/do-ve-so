@@ -263,6 +263,10 @@ html[data-theme="dark"] .site-header {
   color: #ffffff;
   backdrop-filter: blur(6px);
   white-space: nowrap;
+  /* Đồng hồ cố định chiều rộng trên web, không co giãn khi số 1 hẹp hơn */
+  min-width: 220px;
+  text-align: center;
+  flex-shrink: 0;
 }
 
 .theme-toggle-btn {
