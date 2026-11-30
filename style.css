@@ -186,7 +186,7 @@ html[data-theme="dark"] .site-header {
 /* Logo tách nền đặt ở giữa header - chỉ scale hình, không đổi chiều cao panel */
 .header-logo {
   height: 110px;
-  transform: scale(1.5);
+  transform: scale(1.2);
   transform-origin: center;
   width: auto;
   flex-shrink: 0;
