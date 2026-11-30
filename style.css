@@ -1805,7 +1805,7 @@ html[data-theme="dark"] .station-chip.is-selected {
   align-items: center;
   justify-content: center;
 }
-.contact-icon-zalo { background: #0068ff; color: #fff; font-weight: 900; font-size: 20px; }
+.contact-icon-zalo { background: #0068ff; }
 .contact-icon-fb { background: #1877f2; }
 .contact-item-text { display: flex; flex-direction: column; }
 .contact-item-text small { color: #666; font-size: 12px; }
@@ -1813,3 +1813,12 @@ html[data-theme="dark"] .station-chip.is-selected {
 [data-theme="dark"] .contact-panel-title, [data-theme="dark"] .contact-item { color: #fff; }
 [data-theme="dark"] .contact-item:hover { background: #2a2a2a; }
 [data-theme="dark"] .contact-item-text small { color: #aaa; }
+
+/* Mobile: nut Lien he nho hon nua */
+@media (max-width: 600px) {
+  .contact-widget { right: 14px; bottom: 14px; }
+  .contact-button { width: 56px; height: 56px; }
+  .contact-button .contact-icon { width: 22px; height: 22px; }
+  .contact-label { font-size: 10px; }
+  .contact-close { font-size: 26px; }
+}
