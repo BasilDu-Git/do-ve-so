@@ -2295,3 +2295,23 @@
     init();
   }
 })();
+
+// Nut Lien he noi goc phai duoi: bam mo/ dong bang lien he
+(function () {
+  var widget = document.getElementById('contactWidget');
+  var btn = document.getElementById('contactButton');
+  var panel = document.getElementById('contactPanel');
+  if (!widget || !btn || !panel) return;
+  btn.addEventListener('click', function () {
+    var open = widget.classList.toggle('open');
+    panel.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.addEventListener('click', function (e) {
+    if (!widget.contains(e.target) && widget.classList.contains('open')) {
+      widget.classList.remove('open');
+      panel.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  });
+})();
