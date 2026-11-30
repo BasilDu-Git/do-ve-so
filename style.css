@@ -168,20 +168,35 @@ body {
 }
 
 /* ==========================================================================
-   HEADER MÀU ĐỎ TRÊN CÙNG
+   HEADER MÀU ĐỎ TƯƠI TRÊN CÙNG (như đỏ Lego)
    ========================================================================== */
 .site-header {
-  background: linear-gradient(135deg, #9f1218 0%, #d91f26 55%, #b8171d 100%);
+  background: linear-gradient(135deg, #e60012 0%, #ff0000 55%, #e60012 100%);
   color: #ffffff;
   padding: 18px 0;
-  box-shadow: 0 4px 20px rgba(159, 18, 24, 0.24);
+  box-shadow: 0 4px 20px rgba(230, 0, 18, 0.35);
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 html[data-theme="dark"] .site-header {
-  background: linear-gradient(135deg, #7f1016 0%, #b91c22 55%, #93141a 100%);
+  background: linear-gradient(135deg, #e60012 0%, #ff0000 55%, #e60012 100%);
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
 }
+
+/* Logo tách nền đặt ở giữa header */
+.header-logo {
+  height: 110px;
+  width: auto;
+  flex-shrink: 0;
+  margin: 0 auto;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
+}
+
+/* 3 chữ tagline 3 màu khác nhau, dấu "-" giữ màu trắng */
+.tagline .tag-fast { color: #ffe600; font-weight: 700; }
+.tagline .tag-easy { color: #00e5ff; font-weight: 700; }
+.tagline .tag-accurate { color: #7cff6b; font-weight: 700; }
+.tagline .tag-sep { color: #ffffff; font-weight: 500; }
 
 .header-inner {
   display: flex;
@@ -1562,6 +1577,11 @@ html[data-theme="dark"] .station-chip.is-selected {
 
   .brand-text p {
     font-size: 0.8rem;
+  }
+
+  .header-logo {
+    height: 84px;
+    margin: 0 auto;
   }
 
   .header-actions {
