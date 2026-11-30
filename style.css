@@ -183,6 +183,14 @@ html[data-theme="dark"] .site-header {
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
 }
 
+/* Link logo ở giữa header - bấm/chuột phải là về trang chủ, không mở file PNG */
+.header-logo-link {
+  margin: 0 auto;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 /* Logo tách nền đặt ở giữa header - chỉ scale hình, không đổi chiều cao panel */
 .header-logo {
   height: 110px;
@@ -190,7 +198,6 @@ html[data-theme="dark"] .site-header {
   transform-origin: center;
   width: auto;
   flex-shrink: 0;
-  margin: 0 auto;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
   align-self: center;
 }
