@@ -1023,6 +1023,61 @@ html[data-theme="dark"] .station-chip.is-selected {
   background: var(--amber-soft);
   color: var(--amber-text);
   border: 1px solid var(--amber-border);
+  flex-shrink: 0;
+}
+
+.claim-deadline-note {
+  display: inline-block;
+  font-size: 0.79rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  background: rgba(245, 158, 11, 0.09);
+  border: 1px solid var(--amber-border);
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+
+.claim-deadline-note strong {
+  color: var(--amber-text);
+  font-weight: 700;
+}
+
+.claim-deadline-note.is-urgent {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(220, 38, 38, 0.42);
+  color: #b91c1c;
+  font-weight: 600;
+  animation: urgentDeadlinePulse 2.2s ease-in-out infinite;
+}
+
+.claim-deadline-note.is-urgent strong {
+  color: #991b1b;
+  font-weight: 800;
+}
+
+html[data-theme="dark"] .claim-deadline-note.is-urgent {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.48);
+  color: #fca5a5;
+}
+
+html[data-theme="dark"] .claim-deadline-note.is-urgent strong {
+  color: #fecaca;
+}
+
+@keyframes urgentDeadlinePulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.16);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .claim-deadline-note.is-urgent {
+    animation: none;
+  }
 }
 
 .is-lose .result-badge {
@@ -1733,6 +1788,18 @@ html[data-theme="dark"] .station-chip.is-selected {
 
   .win-total-amount {
     font-size: 1.34rem;
+  }
+
+  .result-box.is-win .result-headline {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .claim-deadline-note {
+    border-radius: 10px;
+    padding: 6px 11px;
+    font-size: 0.78rem;
   }
 }
 

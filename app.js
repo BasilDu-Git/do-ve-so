@@ -157,6 +157,9 @@
   const POLL_INTERVAL_MS = 5000;
   const MAX_DAYS_BACK = 31;
   const RETENTION_DAYS = 32;
+  const CLAIM_DEADLINE_DAYS = 30;
+  const CLAIM_URGENT_DAYS = 5;
+  const CONFETTI_CDN_URL = 'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js';
   const THEME_STORAGE_KEY = 'doveso_theme';
 
   const T_POLL_START = 16 * 3600;
@@ -1989,6 +1992,87 @@
   // ============================================================================
   // 8. XỬ LÝ NÚT "KIỂM TRA" VÀ HIỂN THỊ KẾT QUẢ DÒ VÉ
   // ============================================================================
+  let confettiLoadPromise = null;
+
+  function prefersReducedMotion() {
+    try {
+      return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function ensureConfettiLoaded() {
+    if (typeof window.confetti === 'function') {
+      return Promise.resolve(window.confetti);
+    }
+    if (confettiLoadPromise) {
+      return confettiLoadPromise;
+    }
+    confettiLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = CONFETTI_CDN_URL;
+      script.async = true;
+      script.onload = () => {
+        if (typeof window.confetti === 'function') {
+          resolve(window.confetti);
+        } else {
+          confettiLoadPromise = null;
+          reject(new Error('canvas-confetti unavailable'));
+        }
+      };
+      script.onerror = () => {
+        confettiLoadPromise = null;
+        reject(new Error('Failed to load canvas-confetti'));
+      };
+      (document.head || document.documentElement).appendChild(script);
+    });
+    return confettiLoadPromise;
+  }
+
+  function triggerWinConfetti() {
+    if (prefersReducedMotion()) return;
+    ensureConfettiLoaded()
+      .then(confettiFn => {
+        if (prefersReducedMotion() || typeof confettiFn !== 'function') return;
+        const isMobile = typeof window.innerWidth === 'number' && window.innerWidth < 600;
+        confettiFn({
+          particleCount: isMobile ? 65 : 95,
+          spread: isMobile ? 70 : 82,
+          startVelocity: isMobile ? 32 : 38,
+          origin: { x: 0.5, y: 0.65 },
+          disableForReducedMotion: true,
+          zIndex: 999
+        });
+      })
+      .catch(() => {});
+  }
+
+  function buildClaimDeadlineInfo(drawYmd, todayYmd) {
+    const deadlineYmd = subtractDays(drawYmd, -CLAIM_DEADLINE_DAYS);
+    const deadlineDisplay = formatDisplayDate(deadlineYmd);
+    const elapsedDays = diffDays(drawYmd, todayYmd);
+    const daysLeft = CLAIM_DEADLINE_DAYS - elapsedDays;
+    const isUrgent = daysLeft <= CLAIM_URGENT_DAYS;
+
+    let html = '';
+    if (daysLeft > 0) {
+      html = `Hạn chót lĩnh thưởng: <strong>${escapeHtml(deadlineDisplay)}</strong> (còn <strong>${daysLeft} ngày</strong>) — vui lòng đi đổi thưởng sớm`;
+    } else if (daysLeft === 0) {
+      html = `Hạn chót lĩnh thưởng: <strong>${escapeHtml(deadlineDisplay)}</strong> — <strong>Hôm nay là ngày cuối cùng để lĩnh thưởng</strong>, hãy đi đổi thưởng ngay!`;
+    } else {
+      html = `Hạn chót lĩnh thưởng: <strong>${escapeHtml(deadlineDisplay)}</strong> — <strong>Đã quá hạn 30 ngày lĩnh thưởng</strong>`;
+    }
+
+    return {
+      deadlineYmd,
+      deadlineDisplay,
+      daysLeft,
+      isUrgent,
+      html
+    };
+  }
+
   function renderExpiredMessage() {
     els.checkResultSection.hidden = false;
     els.checkResultSection.innerHTML = `
@@ -2108,6 +2192,9 @@
       : '';
 
     if (result.isWin) {
+      const claimInfo = buildClaimDeadlineInfo(ymd, vn.ymd);
+      const claimDeadlineHtml = `<span class="claim-deadline-note${claimInfo.isUrgent ? ' is-urgent' : ''}">${claimInfo.html}</span>`;
+
       const itemsHtml = result.wins
         .map(w => `
           <li>
@@ -2125,6 +2212,7 @@
         <div class="result-box is-win">
           <div class="result-headline">
             <span class="result-badge">Chúc mừng trúng thưởng (${result.wins.length} giải)</span>
+            ${claimDeadlineHtml}
           </div>
           <p class="result-ticket-summary">
             Vé số <span class="ticket-pill-num">${escapeHtml(ticket)}</span> • Đài <strong>${escapeHtml(station.name)}</strong> • Ngày <strong>${escapeHtml(formatShortDate(ymd))}</strong>
@@ -2141,7 +2229,13 @@
           <p class="result-note">Các con số trúng thưởng đã được đánh dấu nổi bật trong bảng kết quả bên dưới.</p>
         </div>
       `;
+
+      if (!state.skipNextConfetti) {
+        triggerWinConfetti();
+      }
+      state.skipNextConfetti = false;
     } else {
+      state.skipNextConfetti = false;
       els.checkResultSection.hidden = false;
       els.checkResultSection.innerHTML = `
         <div class="result-box is-lose">
@@ -2220,6 +2314,7 @@
     document.querySelectorAll('input[name="mbSymbolMode"]').forEach(radio => {
       radio.addEventListener('change', () => {
         if (!els.checkResultSection.hidden && state.selectedStation?.region === 'MB') {
+          state.skipNextConfetti = true;
           els.ticketForm.requestSubmit();
         }
       });
@@ -2271,6 +2366,8 @@
     isRegionComplete,
     getVNNow,
     getRegionDrawPhase,
+    buildClaimDeadlineInfo,
+    triggerWinConfetti,
     diffDays,
     subtractDays
   };
