@@ -712,11 +712,12 @@ html[data-theme="dark"] .station-chip.is-selected {
 
 .date-native-picker {
   position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 40px !important;
-  height: 38px !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100% !important;
+  height: 100% !important;
   padding: 0 !important;
   margin: 0;
   border: none !important;
@@ -734,6 +735,15 @@ html[data-theme="dark"] .station-chip.is-selected {
   margin: 0;
   padding: 0;
   cursor: pointer;
+}
+
+.date-wrap:hover #drawDateInput {
+  border-color: var(--text-muted);
+}
+
+.date-wrap:focus-within #drawDateInput {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(217, 31, 38, 0.15);
 }
 
 .date-wrap:hover .date-picker-btn {
