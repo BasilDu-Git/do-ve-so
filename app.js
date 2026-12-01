@@ -2036,14 +2036,55 @@
       .then(confettiFn => {
         if (prefersReducedMotion() || typeof confettiFn !== 'function') return;
         const isMobile = typeof window.innerWidth === 'number' && window.innerWidth < 600;
-        confettiFn({
-          particleCount: isMobile ? 65 : 95,
-          spread: isMobile ? 70 : 82,
-          startVelocity: isMobile ? 32 : 38,
-          origin: { x: 0.5, y: 0.65 },
+        const mainParticles = isMobile ? 44 : 75;
+        const sideParticles = isMobile ? 24 : 38;
+        const baseOpts = {
+          ticks: 250,
+          scalar: isMobile ? 1.1 : 1.18,
           disableForReducedMotion: true,
           zIndex: 999
+        };
+
+        // 3 đợt chính từ trái (0.15) -> giữa (0.5) -> phải (0.85), mỗi đợt cách nhau 250ms
+        const mainBursts = [
+          { delay: 0, x: 0.15, y: 0.55, spread: 110, startVelocity: isMobile ? 40 : 43 },
+          { delay: 250, x: 0.5, y: 0.5, spread: 120, startVelocity: isMobile ? 42 : 45 },
+          { delay: 500, x: 0.85, y: 0.55, spread: 110, startVelocity: isMobile ? 40 : 43 }
+        ];
+
+        mainBursts.forEach(b => {
+          window.setTimeout(() => {
+            if (prefersReducedMotion()) return;
+            confettiFn({
+              ...baseOpts,
+              particleCount: mainParticles,
+              spread: b.spread,
+              startVelocity: b.startVelocity,
+              origin: { x: b.x, y: b.y }
+            });
+          }, b.delay);
         });
+
+        // 2 pháo phụ từ 2 góc dưới (x=0 góc 60° và x=1 góc 120°) bắn chéo vào giữa lúc 3 đợt chính đang nổ
+        window.setTimeout(() => {
+          if (prefersReducedMotion()) return;
+          confettiFn({
+            ...baseOpts,
+            particleCount: sideParticles,
+            angle: 60,
+            spread: 65,
+            startVelocity: isMobile ? 42 : 45,
+            origin: { x: 0, y: 0.9 }
+          });
+          confettiFn({
+            ...baseOpts,
+            particleCount: sideParticles,
+            angle: 120,
+            spread: 65,
+            startVelocity: isMobile ? 42 : 45,
+            origin: { x: 1, y: 0.9 }
+          });
+        }, 200);
       })
       .catch(() => {});
   }
