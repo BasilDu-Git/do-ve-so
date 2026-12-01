@@ -32,7 +32,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261130-header10">
+  <link rel="stylesheet" href="style.css?v=20261201-datepicker">
 </head>
 <body>
   <header class="site-header">
@@ -95,11 +95,12 @@
                   type="text"
                   id="drawDateInput"
                   name="drawDate"
-                  inputmode="numeric"
+                  inputmode="none"
                   maxlength="10"
                   placeholder="DD/MM/YYYY"
                   autocomplete="off"
                   aria-describedby="dateHelperText"
+                  readonly
                   required
                 >
                 <span class="date-picker-btn" aria-hidden="true">
@@ -334,6 +335,6 @@
     </button>
   </div>
 
-  <script src="app.js?v=20261126-v4"></script>
+  <script src="app.js?v=20261201-datepicker"></script>
 </body>
 </html>

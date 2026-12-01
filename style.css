@@ -678,11 +678,18 @@ html[data-theme="dark"] .station-chip.is-selected {
   border-color: var(--text-muted);
 }
 
-#drawDateInput {
+#drawDateInput,
+#drawDateInput[readonly] {
   padding-right: 56px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.03em;
+  color: var(--text-main);
+  background: var(--bg-input);
+  opacity: 1;
   cursor: pointer;
+  caret-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* Nút lịch bên phải ô ngày: input date gốc trong suốt phủ lên icon để bấm là mở lịch */

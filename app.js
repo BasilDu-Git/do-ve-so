@@ -1172,8 +1172,21 @@
 
   function openNativeDatePicker() {
     const picker = els.drawDatePicker;
-    if (!picker || typeof picker.showPicker !== 'function') return;
-    try { picker.showPicker(); } catch (_) {}
+    if (!picker) return;
+    if (typeof picker.showPicker === 'function') {
+      try {
+        picker.showPicker();
+        return;
+      } catch (_) {}
+    }
+    try {
+      picker.focus({ preventScroll: true });
+    } catch (_) {
+      try { picker.focus(); } catch (__) {}
+    }
+    try {
+      picker.click();
+    } catch (_) {}
   }
 
   function getActiveDayDataset(ymd, vnNow) {
@@ -2164,35 +2177,8 @@
       setSelectedDate(ymd, true);
     });
 
-    // Bấm vào ô ngày -> mở lịch (trình duyệt hỗ trợ showPicker); vẫn cho gõ tay DD/MM/YYYY
+    // Bấm vào ô ngày -> mở bảng lịch của trình duyệt (ô đã khóa gõ tay bằng readonly)
     els.drawDateInput.addEventListener('click', openNativeDatePicker);
-
-    // Gõ tay: tự chèn dấu "/" và nhận ngày khi đủ DD/MM/YYYY
-    els.drawDateInput.addEventListener('input', evt => {
-      const isDeleting = evt.inputType && evt.inputType.startsWith('delete');
-      let v = els.drawDateInput.value.replace(/[^\d\/]/g, '');
-      if (!isDeleting) {
-        const digits = v.replace(/\//g, '').slice(0, 8);
-        v = digits.length > 4
-          ? `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
-          : digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
-      }
-      els.drawDateInput.value = v.slice(0, 10);
-      const ymd = dmyToYmd(els.drawDateInput.value);
-      if (ymd && ymd !== state.selectedDate) setSelectedDate(ymd, true);
-    });
-
-    // Rời ô mà ngày gõ chưa hợp lệ -> trả lại ngày đang chọn
-    els.drawDateInput.addEventListener('blur', () => {
-      const ymd = dmyToYmd(els.drawDateInput.value);
-      if (!ymd) {
-        setSelectedDate(state.selectedDate, false);
-      } else if (ymd !== state.selectedDate) {
-        setSelectedDate(ymd, true);
-      } else {
-        setSelectedDate(ymd, false);
-      }
-    });
 
     // Bước 2: Bấm chọn đài (hoặc nhấn lại vào đài đang chọn để bỏ chọn)
     els.todayStationsChips.addEventListener('click', evt => {
