@@ -721,6 +721,131 @@ function compareStationLists(a, b, region) {
   return null;
 }
 
+/**
+ * ============================================================================
+ * LỚP DỰ PHÒNG THỨ 4: minhngoc.net.vn (chỉ chạy khi cả 3 lớp xskt.com.vn đều thất bại cho miền/ngày đó)
+ * Bố cục khác xskt: mỗi đài là 1 bảng class="rightcl", ô kết quả theo class giaidb / giai1..giai8,
+ * mỗi số nằm trong 1 <div>. Miền Bắc: 1 bảng class="bkqtinhmienbac", Mã ĐB trong div.loaive_content (nối bằng dấu '-').
+ * ============================================================================
+ */
+const MINHNGOC_SLUG = { MN: 'mien-nam', MT: 'mien-trung', MB: 'mien-bac' };
+const MINHNGOC_MIN_MA_DB = 6;
+
+function minhngocUrl(region, ymd) {
+  const [yyyy, mm, dd] = ymd.split('-');
+  return `https://www.minhngoc.net.vn/ket-qua-xo-so/${MINHNGOC_SLUG[region]}/${dd}-${mm}-${yyyy}.html`;
+}
+
+function minhngocPrizeKey(classSuffix) {
+  if (classSuffix === 'db') return 'DB';
+  return /^[1-8]$/.test(classSuffix) ? `G${classSuffix}` : null;
+}
+
+// Trang minhngoc liệt kê nhiều ngày liên tiếp: chỉ lấy đúng khối box_kqxs có tiêu đề đúng ngày DD/MM/YYYY
+function extractMinhNgocDayBlock(html, region, ymd) {
+  const [yyyy, mm, dd] = ymd.split('-');
+  const slug = MINHNGOC_SLUG[region];
+  const blocks = String(html || '').split(/<div class="box_kqxs">/i).slice(1);
+  const titleHref = `/ket-qua-xo-so/${slug}/${dd}-${mm}-${yyyy}.html`;
+  for (const block of blocks) {
+    const titleMatch = block.match(/<div class="title">([\s\S]*?)<\/div>/i);
+    if (titleMatch && titleMatch[1].includes(titleHref)) {
+      return block;
+    }
+  }
+  return null;
+}
+
+function extractMinhNgocPrizes(segmentHtml, specs) {
+  const prizes = {};
+  for (const key of Object.keys(specs)) prizes[key] = [];
+  const cellRegex = /<td\s+class="giai(db|[1-8])">([\s\S]*?)<\/td>/gi;
+  for (const m of segmentHtml.matchAll(cellRegex)) {
+    const key = minhngocPrizeKey(m[1]);
+    if (!key || !specs[key]) continue;
+    const nums = [];
+    for (const d of m[2].matchAll(/<div[^>]*>([\s\S]*?)<\/div>/gi)) {
+      const txt = cleanCellText(d[1]);
+      if (txt) nums.push(txt);
+    }
+    if (nums.some(n => !/^\d+$/.test(n))) {
+      prizes[key] = [];
+    } else {
+      prizes[key] = nums;
+    }
+  }
+  return prizes;
+}
+
+function parseMinhNgocMBCodes(blockHtml) {
+  const m = blockHtml.match(/<div class="loaive_content">([\s\S]*?)<\/div>/i);
+  if (!m) return [];
+  const raw = cleanCellText(m[1]).toUpperCase();
+  return raw.split('-').map(s => s.trim()).filter(Boolean);
+}
+
+/**
+ * Parse trang minhngoc.net.vn theo miền + ngày. Mỗi đài chỉ lấy từ 1 nguồn (không trộn dữ liệu 2 nguồn).
+ * Trả về [] nếu không đạt validate (đủ đài, đủ giải, đủ chữ số; MB phải có >= 6 mã ĐB).
+ */
+function parseMinhNgocPage(html, region, ymd) {
+  const block = extractMinhNgocDayBlock(html, region, ymd);
+  if (!block) return [];
+  const dow = parseYMD(ymd).getUTCDay();
+
+  if (region === 'MB') {
+    const maDB = parseMinhNgocMBCodes(block);
+    if (maDB.length < MINHNGOC_MIN_MA_DB || !maDB.every(c => /^\d{1,2}[A-Z]{2}$/.test(c))) return [];
+    const tableMatch = block.match(/<table[^>]*class="bkqtinhmienbac"[^>]*>([\s\S]*?)<\/table>/i);
+    if (!tableMatch) return [];
+    const prizes = extractMinhNgocPrizes(tableMatch[1], PRIZE_SPECS_MB);
+    const candidate = [{
+      code: 'mien-bac',
+      name: 'Miền Bắc',
+      subtitle: MB_SUBTITLE_BY_DOW[dow] || 'Hà Nội',
+      maDB,
+      prizes
+    }];
+    return validateRegionResult('MB', candidate, ymd).valid ? candidate : [];
+  }
+
+  const expectedCodes = WEEKLY_SCHEDULE[region]?.[dow] || [];
+  const stationByCode = new Map();
+  const tableRegex = /<table[^>]*class="rightcl"[^>]*>([\s\S]*?)<\/table>/gi;
+  for (const t of block.matchAll(tableRegex)) {
+    const nameMatch = t[1].match(/<td class="tinh">([\s\S]*?)<\/td>/i);
+    if (!nameMatch) continue;
+    const st = matchStation(cleanCellText(nameMatch[1]), region);
+    if (!st || !expectedCodes.includes(st.code) || stationByCode.has(st.code)) continue;
+    stationByCode.set(st.code, {
+      code: st.code,
+      name: st.name,
+      prizes: extractMinhNgocPrizes(t[1], PRIZE_SPECS_MN_MT)
+    });
+  }
+  const ordered = expectedCodes.map(c => stationByCode.get(c)).filter(Boolean);
+  return validateRegionResult(region, ordered, ymd).valid ? ordered : [];
+}
+
+async function fetchRegionFromMinhNgoc(region, ymd) {
+  const url = minhngocUrl(region, ymd);
+  try {
+    const html = await fetchHtml(url);
+    const parsed = parseMinhNgocPage(html, region, ymd);
+    if (parsed.length > 0) {
+      console.log(`[OK] Đã lấy & xác thực ${region} ngày ${ymd} từ trang dự phòng ${url} (${parsed.length} đài)`);
+      return parsed;
+    }
+    console.warn(`[WARN] Trang dự phòng ${url} chưa có dữ liệu đủ/hợp lệ cho ${region} ngày ${ymd}`);
+  } catch (err) {
+    console.warn(`[WARN] Không lấy được trang dự phòng ${url}: ${err.message}`);
+  }
+  return [];
+}
+
+// Ghi nhận nguồn dữ liệu từng miền theo ngày để ghi vào trường "source" của file JSON
+const regionSourceMap = new Map();
+
 async function fetchRegionForDate(region, ymd) {
   const [yyyy, mm, dd] = ymd.split('-');
   const d = Number(dd);
@@ -800,8 +925,14 @@ async function fetchRegionForDate(region, ymd) {
   }
 
   if (parsedResult.length === 0) {
-    return [];
+    // Cả 3 lớp xskt.com.vn đều thất bại cho miền/ngày này -> thử trang dự phòng minhngoc.net.vn (lớp thứ 4)
+    const fallbackResult = await fetchRegionFromMinhNgoc(region, ymd);
+    if (fallbackResult.length > 0) {
+      regionSourceMap.set(`${ymd}:${region}`, 'minhngoc.net.vn');
+    }
+    return fallbackResult;
   }
+  regionSourceMap.set(`${ymd}:${region}`, 'xskt.com.vn');
 
   // 4. Đối chiếu chéo với trang chủ https://xskt.com.vn/ hoặc trang archive 90/100 ngày của xskt.com.vn
   try {
@@ -883,11 +1014,18 @@ async function fetchAndSaveDate(ymd) {
     throw new Error(`Ngày quá khứ ${ymd} thiếu kết quả miền: ${missing.join(', ')} — hủy lưu để tránh dữ liệu thiếu/sai`);
   }
 
+  const usedSources = new Set(
+    ['MN', 'MT', 'MB']
+      .map(r => regionSourceMap.get(`${ymd}:${r}`))
+      .filter(Boolean)
+  );
+  if (usedSources.size === 0) usedSources.add('xskt.com.vn');
+
   const payload = {
     date: ymd,
     dayOfWeek: parseYMD(ymd).getUTCDay(),
     updatedAt: new Date().toISOString(),
-    source: 'xskt.com.vn',
+    source: Array.from(usedSources).sort((a, b) => (a === 'xskt.com.vn' ? -1 : b === 'xskt.com.vn' ? 1 : 0)).join(' + '),
     regions: {
       MN: mn,
       MT: mt,
@@ -1000,6 +1138,8 @@ module.exports = {
   parseMultiStationTable,
   parseMBTable,
   parseRssFeed,
+  parseMinhNgocPage,
+  minhngocUrl,
   validateRegionResult,
   fetchRegionForDate,
   fetchAndSaveDate
