@@ -155,7 +155,7 @@
   };
 
   const POLL_INTERVAL_MS = 5000;
-  const SLOT_INTERVAL_MS = 150;
+  const SLOT_INTERVAL_MS = 200;
   const MAX_DAYS_BACK = 31;
   const RETENTION_DAYS = 32;
   const CLAIM_DEADLINE_DAYS = 30;
@@ -1034,7 +1034,12 @@
   function isStationComplete(stationData, region) {
     if (!stationData || !stationData.prizes) return false;
     const rows = region === 'MB' ? PRIZE_ROWS_MB : PRIZE_ROWS_MN_MT;
-    return rows.every(r => Array.isArray(stationData.prizes[r.key]) && stationData.prizes[r.key].length === r.count);
+    const prizesComplete = rows.every(r => Array.isArray(stationData.prizes[r.key]) && stationData.prizes[r.key].length === r.count);
+    if (!prizesComplete) return false;
+    if (region === 'MB') {
+      return Array.isArray(stationData.maDB) && stationData.maDB.length >= 6;
+    }
+    return true;
   }
 
   function isRegionComplete(dataset, region, ymd) {
@@ -1093,6 +1098,7 @@
     els.ticketLengthHint = document.getElementById('ticketLengthHint');
     els.mbSymbolPanel = document.getElementById('mbSymbolPanel');
     els.mbSymbolInput = document.getElementById('mbSymbolInput');
+    els.mbSymbolError = document.getElementById('mbSymbolError');
     els.todayStationsChips = document.getElementById('todayStationsChips');
     els.activeStationConfirm = document.getElementById('activeStationConfirm');
     els.confirmStationText = document.getElementById('confirmStationText');
@@ -1526,23 +1532,10 @@
   }
 
   /**
-   * Mặc định tự chọn sẵn đài đầu tiên của ngày đó (hoặc giữ đài đang chọn nếu ngày mới cũng có đài đó).
+   * Không tự chọn sẵn đài khi mới truy cập trang hoặc khi đổi ngày — người dùng tự chọn tay ở Bước 2.
    */
-  function syncSelectedStationForDate(ymd) {
-    if (!parseYMD(ymd)) {
-      applySelectedStation(null, false);
-      return;
-    }
-    const scheduled = getScheduledStationsForDate(ymd);
-    const allForDate = [...scheduled.MN, ...scheduled.MT, ...scheduled.MB];
-    if (allForDate.length === 0) return;
-
-    const stillAvailable = state.selectedStation && allForDate.some(st => st.code === state.selectedStation.code);
-    if (stillAvailable) {
-      applySelectedStation(state.selectedStation, false);
-    } else {
-      applySelectedStation(allForDate[0], false);
-    }
+  function syncSelectedStationForDate() {
+    applySelectedStation(null, false);
   }
 
   async function loadDateData(ymd) {
@@ -1644,6 +1637,19 @@
         updateStatusAndButtonLock(vn);
       }
     }
+
+    const checkCdEl =
+      els.checkResultSection && !els.checkResultSection.hidden
+        ? els.checkResultSection.querySelector('[data-check-countdown]')
+        : null;
+    if (checkCdEl) {
+      const cdReg = checkCdEl.getAttribute('data-check-countdown');
+      const cdDate = checkCdEl.getAttribute('data-check-date');
+      if (cdDate === vn.ymd && REGION_META[cdReg]) {
+        const rem = Math.max(0, REGION_META[cdReg].startSec - vn.secOfDay);
+        checkCdEl.textContent = formatCountdown(rem);
+      }
+    }
   }
 
   /**
@@ -1655,7 +1661,7 @@
     const hasStation = !!state.selectedStation;
     const checkReg = hasStation ? state.selectedStation.region : (state.activeRegion || 'MN');
     const checkRegMeta = REGION_META[checkReg] || REGION_META.MN;
-    const isTimeLocked = ymd === vn.ymd && vn.secOfDay < checkRegMeta.startSec;
+    const isTimeLocked = hasStation && ymd === vn.ymd && vn.secOfDay < checkRegMeta.startSec;
 
     // Dòng xác nhận ngay trên nút KIỂM TRA: "Bạn đang dò đài: Đồng Nai - 25/11/2026"
     if (hasStation && parseYMD(ymd)) {
@@ -1665,22 +1671,22 @@
       els.activeStationConfirm.hidden = true;
     }
 
-    // Khóa trước giờ mở thưởng của miền đang chọn hôm nay (dùng disabled thật)
-    els.checkBtn.disabled = isTimeLocked;
+    // Luôn giữ nút không bị disabled cứng để nhấn Enter hoặc bấm nút đều hiển thị thông báo rõ ràng
+    els.checkBtn.disabled = false;
 
     if (isTimeLocked) {
       const lockCdStr = formatCountdown(checkRegMeta.startSec - vn.secOfDay);
-      els.lockReasonText.textContent = `Chưa quay thưởng — Mở khóa ${checkRegMeta.name} lúc ${checkRegMeta.timeLabel} (còn ${lockCdStr})`;
+      els.lockReasonText.textContent = `Chưa quay thưởng — ${checkRegMeta.name} mở lúc ${checkRegMeta.timeLabel} (còn ${lockCdStr})`;
       els.lockReasonText.hidden = false;
     } else {
       els.lockReasonText.hidden = true;
     }
 
-    // Khi bỏ chọn hết đài: làm mờ nút KIỂM TRA (dùng aria-disabled + class để nếu bấm vào vẫn bắt được sự kiện cuộn lên Bước 2 & nhấp nháy nhắc)
+    // Khi chưa chọn đài: làm mờ/khóa nút KIỂM TRA + hiện dòng lưu ý sáng bên dưới; bấm nút sẽ tự cuộn về Bước 2
     if (!hasStation) {
       els.checkBtn.classList.add('is-station-locked');
       els.checkBtn.setAttribute('aria-disabled', 'true');
-      els.stationLockHint.hidden = isTimeLocked;
+      els.stationLockHint.hidden = false;
     } else {
       els.checkBtn.classList.remove('is-station-locked');
       els.checkBtn.setAttribute('aria-disabled', 'false');
@@ -1803,6 +1809,9 @@
       }
 
       els.mbSymbolPanel.hidden = station.region !== 'MB';
+      if (station.region === 'MB') {
+        syncMbSymbolValidationUI();
+      }
 
       if (state.activeRegion !== station.region) {
         state.activeRegion = station.region;
@@ -1816,6 +1825,25 @@
     updateTicketDigitCounter();
     renderStationChips(state.selectedDate);
     syncCheckButtonStationState();
+  }
+
+  const MB_SYMBOL_REGEX = /^\d{1,2}[A-Z]{2}$/;
+
+  function isValidMbSymbolCode(rawVal) {
+    const trimmed = String(rawVal || '').trim();
+    if (!trimmed) return true;
+    return MB_SYMBOL_REGEX.test(trimmed);
+  }
+
+  function syncMbSymbolValidationUI() {
+    if (!els.mbSymbolInput) return true;
+    const valid = isValidMbSymbolCode(els.mbSymbolInput.value);
+    els.mbSymbolInput.classList.toggle('is-invalid', !valid);
+    els.mbSymbolInput.setAttribute('aria-invalid', valid ? 'false' : 'true');
+    if (els.mbSymbolError) {
+      els.mbSymbolError.hidden = valid;
+    }
+    return valid;
   }
 
   function updateTicketDigitCounter() {
@@ -1986,7 +2014,19 @@
       const codes = !isRegionWaiting && Array.isArray(mbSt?.maDB) ? mbSt.maDB : [];
       let codeContent = `<span class="prize-empty">—</span>`;
       if (codes.length > 0) {
-        codeContent = `<div class="ma-db-list">${codes.map(c => `<span class="ma-db-chip">${escapeHtml(c)}</span>`).join('')}</div>`;
+        const chipHtmlList = codes.map(c => `<span class="ma-db-chip">${escapeHtml(c)}</span>`);
+        if (isToday && regPhase.uiState === 'live' && codes.length < 6) {
+          if (prefersReducedMotion()) {
+            chipHtmlList.push(`<span class="prize-drawing">Đang quay...</span>`);
+          } else {
+            for (let m = codes.length; m < 6; m++) {
+              chipHtmlList.push(
+                `<span class="ma-db-chip" data-slot-madb="1" aria-label="Đang quay Mã ĐB">${randomMaDBCode()}</span>`
+              );
+            }
+          }
+        }
+        codeContent = `<div class="ma-db-list">${chipHtmlList.join('')}</div>`;
       } else if (isToday && regPhase.uiState === 'live') {
         if (prefersReducedMotion()) {
           codeContent = `<span class="prize-drawing">Đang quay...</span>`;
@@ -2091,7 +2131,6 @@
   // 8. XỬ LÝ NÚT "KIỂM TRA" VÀ HIỂN THỊ KẾT QUẢ DÒ VÉ
   // ============================================================================
   let confettiLoadPromise = null;
-  let confettiTimerIds = [];
 
   function prefersReducedMotion() {
     try {
@@ -2130,8 +2169,6 @@
   }
 
   function triggerWinConfetti() {
-    confettiTimerIds.forEach(id => window.clearTimeout(id));
-    confettiTimerIds = [];
     if (prefersReducedMotion()) return;
 
     const getWinBoxOrigins = () => {
@@ -2180,11 +2217,11 @@
           { delay: 800, x: 0.9, y: 0.56, spread: 125, startVelocity: isMobile ? 45 : 47 }
         ];
 
-        // Lặp tổng cộng 3 chu kỳ giống hệt nhau: 0ms, 1500ms, 3000ms
+        // Lặp tổng cộng 3 chu kỳ giống hệt nhau: 0ms, 1500ms, 3000ms (cho phép chồng nhiều lần bấm không giới hạn)
         const cycleOffsets = [0, 1500, 3000];
         cycleOffsets.forEach(cycleDelay => {
           mainBursts.forEach(b => {
-            const tid = window.setTimeout(() => {
+            window.setTimeout(() => {
               if (prefersReducedMotion()) return;
               confettiFn({
                 ...baseOpts,
@@ -2194,11 +2231,10 @@
                 origin: { x: b.x, y: b.y }
               });
             }, cycleDelay + b.delay);
-            confettiTimerIds.push(tid);
           });
 
           // 2 pháo phụ từ 2 góc dưới màn hình bắn chéo vào giữa
-          const sideTid = window.setTimeout(() => {
+          window.setTimeout(() => {
             if (prefersReducedMotion()) return;
             confettiFn({
               ...baseOpts,
@@ -2217,10 +2253,9 @@
               origin: { x: 1, y: 0.9 }
             });
           }, cycleDelay + 250);
-          confettiTimerIds.push(sideTid);
 
           // 2 đợt bắn từ 2 đầu trái/phải của hộp đỏ "Tổng tiền thưởng cộng dồn" chéo vào giữa
-          const boxTid = window.setTimeout(() => {
+          window.setTimeout(() => {
             if (prefersReducedMotion()) return;
             const pos = getWinBoxOrigins();
             confettiFn({
@@ -2240,7 +2275,6 @@
               origin: { x: pos.rightX, y: pos.centerY }
             });
           }, cycleDelay + 500);
-          confettiTimerIds.push(boxTid);
         });
       })
       .catch(() => {});
@@ -2319,23 +2353,40 @@
       return;
     }
 
-    // Nếu người dùng chưa chọn đài (bỏ chọn hết đài): báo đỏ, cuộn lên Bước 2 và nhấp nháy nhẹ 1 lần
+    // Nếu người dùng chưa chọn đài: báo đỏ, cuộn lên Bước 2 ở giữa màn hình và nhấp nháy nhẹ 1 lần
     const station = state.selectedStation;
     if (!station) {
       alertAndFocusStep2();
       return;
     }
 
-    if (ymd === vn.ymd && vn.secOfDay < REGION_META[station.region].startSec) {
+    if (station.region === 'MB' && els.mbSymbolInput && !syncMbSymbolValidationUI()) {
+      renderValidationMessage(
+        'Mã ký hiệu vé Miền Bắc không hợp lệ',
+        'Mã ký hiệu vé Miền Bắc chỉ nhận đúng định dạng <strong>1–2 chữ số + 2 chữ cái in hoa</strong> (ví dụ: <strong>7MA</strong>, <strong>15KR</strong>, <strong>20LR</strong>). Vui lòng sửa lại hoặc xóa trống ô mã trước khi dò.'
+      );
+      els.mbSymbolInput.focus();
       return;
     }
 
-    const reqDigits = REGION_META[station.region].ticketDigits;
+    const regMeta = REGION_META[station.region];
+    if (ymd === vn.ymd && vn.secOfDay < regMeta.startSec) {
+      const remainSec = Math.max(0, regMeta.startSec - vn.secOfDay);
+      const cdStr = formatCountdown(remainSec);
+      renderValidationMessage(
+        'Chưa quay thưởng',
+        `<strong>Chưa quay thưởng — ${escapeHtml(regMeta.name)} mở lúc ${escapeHtml(regMeta.timeLabel)}</strong><br>Đếm ngược tới giờ mở thưởng đài <strong>${escapeHtml(station.name)}</strong>: <strong data-check-countdown="${escapeHtml(station.region)}" data-check-date="${escapeHtml(ymd)}">${escapeHtml(cdStr)}</strong>`
+      );
+      els.checkResultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+
+    const reqDigits = regMeta.ticketDigits;
     const ticket = els.ticketNumberInput.value.replace(/\D+/g, '');
     if (ticket.length !== reqDigits) {
       renderValidationMessage(
         'Số vé chưa đủ chữ số',
-        `Đài <strong>${escapeHtml(station.name)}</strong> (${escapeHtml(REGION_META[station.region].name)}) yêu cầu nhập đúng <strong>${reqDigits} chữ số</strong> ở Bước 3.`
+        `Đài <strong>${escapeHtml(station.name)}</strong> (${escapeHtml(regMeta.name)}) yêu cầu nhập đúng <strong>${reqDigits} chữ số</strong> ở Bước 3.`
       );
       els.ticketNumberInput.focus();
       return;
@@ -2360,7 +2411,6 @@
     }
 
     if (!hasAnyDrawnNumber(stationData)) {
-      const regMeta = REGION_META[station.region];
       renderValidationMessage(
         'Chưa có kết quả đài này',
         `Đài <strong>${escapeHtml(station.name)}</strong> ngày <strong>${escapeHtml(formatShortDate(ymd))}</strong> chưa có kết quả mở thưởng (giờ quay ${escapeHtml(regMeta.name)}: <strong>${escapeHtml(regMeta.timeLabel)}</strong>).`
@@ -2385,8 +2435,14 @@
     state.activeRegion = station.region;
     renderBoard();
 
+    const isLiveDrawingNow =
+      ymd === vn.ymd &&
+      vn.secOfDay >= regMeta.startSec &&
+      shouldPollToday(vn);
     const partialNote = !isComplete
-      ? `<p class="result-note"><strong>Lưu ý:</strong> Đài ${escapeHtml(station.name)} đang quay trực tiếp, một số giải chưa quay xong. Kết quả đang được cập nhật trực tiếp mỗi 5 giây.</p>`
+      ? (isLiveDrawingNow
+          ? `<p class="result-note"><strong>Lưu ý:</strong> Đài ${escapeHtml(station.name)} đang quay trực tiếp, một số giải chưa quay xong. Kết quả đang được cập nhật trực tiếp mỗi 5 giây.</p>`
+          : `<p class="result-note"><strong>Lưu ý:</strong> Kết quả ngày này chưa đầy đủ, vui lòng thử lại sau.</p>`)
       : '';
 
     if (result.isWin) {
@@ -2503,6 +2559,34 @@
       updateTicketDigitCounter();
     });
 
+    const submitFormOnEnter = evt => {
+      if (evt.key === 'Enter') {
+        evt.preventDefault();
+        if (typeof els.ticketForm.requestSubmit === 'function') {
+          els.ticketForm.requestSubmit();
+        } else {
+          handleFormSubmit(evt);
+        }
+      }
+    };
+
+    els.ticketNumberInput.addEventListener('keydown', submitFormOnEnter);
+
+    if (els.mbSymbolInput) {
+      els.mbSymbolInput.addEventListener('input', () => {
+        const pos = els.mbSymbolInput.selectionStart;
+        const up = els.mbSymbolInput.value.toUpperCase().slice(0, 4);
+        if (els.mbSymbolInput.value !== up) {
+          els.mbSymbolInput.value = up;
+          try {
+            els.mbSymbolInput.setSelectionRange(pos, pos);
+          } catch (_) {}
+        }
+        syncMbSymbolValidationUI();
+      });
+      els.mbSymbolInput.addEventListener('keydown', submitFormOnEnter);
+    }
+
     els.clearTicketBtn.addEventListener('click', () => {
       els.ticketNumberInput.value = '';
       updateTicketDigitCounter();
@@ -2554,6 +2638,7 @@
     STATIONS,
     REGION_META,
     POLL_INTERVAL_MS,
+    SLOT_INTERVAL_MS,
     normalizeText,
     resolveStation,
     evaluateTicket,
@@ -2561,7 +2646,9 @@
     parseXsktLiveKqxs,
     parseXsktHtmlClient,
     mergeDayDatasets,
+    isStationComplete,
     isRegionComplete,
+    isValidMbSymbolCode,
     getVNNow,
     getRegionDrawPhase,
     buildClaimDeadlineInfo,

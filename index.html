@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>DÒ VÉ SỐ NHANH - Tiện Lợi - Chính Xác - Đủ Cả 3 Miền</title>
   <meta name="description" content="Ứng dụng Dò Vé Số Kiến Thiết 3 Miền Nam - Trung - Bắc nhanh chóng, tiện lợi, chính xác, cập nhật kết quả trực tiếp hàng ngày và lưu trữ 32 ngày gần nhất.">
+  <meta name="theme-color" content="#9F1218">
+  <meta property="og:title" content="DÒ VÉ SỐ NHANH - Tiện Lợi - Chính Xác - Đủ Cả 3 Miền">
+  <meta property="og:description" content="Ứng dụng Dò Vé Số Kiến Thiết 3 Miền Nam - Trung - Bắc nhanh chóng, tiện lợi, chính xác, cập nhật kết quả trực tiếp hàng ngày và lưu trữ 32 ngày gần nhất.">
+  <meta property="og:image" content="https://dovesonhanh.me/logo-dovesonhanh.png">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://dovesonhanh.me/">
   <!-- Favicon: logo Dovesonhanh mới, ICO để trước để tab (kể cả view-source) nhận đúng icon -->
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="shortcut icon" href="favicon.ico">
@@ -32,7 +38,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261202-slot8">
+  <link rel="stylesheet" href="style.css?v=20261202-v13">
 </head>
 <body>
   <header class="site-header">
@@ -121,16 +127,7 @@
           <div class="step-box step-2-box" id="step2Box">
             <div class="step-header step-2-header">
               <span class="step-number step-number-highlight" aria-hidden="true">2</span>
-              <div class="step-2-heading-group">
-                <div class="step-2-title-row">
-                  <span class="step-2-icon" aria-hidden="true">🎯</span>
-                  <h3 class="step-title step-2-title">Bước 2: Chọn đài mở thưởng <span class="required-pill">Bắt buộc</span></h3>
-                </div>
-                <p class="step-2-warning">
-                  <span aria-hidden="true">⚠️</span>
-                  <span>Vui lòng chọn đài bạn muốn dò trước khi nhấn nút KIỂM TRA</span>
-                </p>
-              </div>
+              <h3 class="step-title step-2-title">Bước 2: Chọn đài mở thưởng <span class="required-pill">Bắt buộc</span></h3>
             </div>
 
             <div class="step-body">
@@ -183,12 +180,13 @@
                     <input
                       type="text"
                       id="mbSymbolInput"
-                      maxlength="6"
-                      placeholder="Hoặc nhập mã (VD: 1ZN)"
+                      maxlength="4"
+                      placeholder="Hoặc nhập mã (VD: 7MA)"
                       aria-label="Nhập ký hiệu vé Miền Bắc"
                     >
                   </div>
                 </div>
+                <small class="mb-symbol-error" id="mbSymbolError" role="alert" hidden>Mã ký hiệu không hợp lệ — chỉ nhận 1–2 chữ số kèm 2 chữ cái in hoa (VD: 7MA, 15KR, 20LR)</small>
               </div>
             </div>
           </div>
@@ -196,13 +194,13 @@
 
         <!-- XÁC NHẬN ĐÀI ĐANG DÒ & NÚT KIỂM TRA -->
         <div class="submit-row">
-          <p class="active-station-confirm" id="activeStationConfirm">
+          <p class="active-station-confirm" id="activeStationConfirm" hidden>
             Bạn đang dò đài: <strong id="confirmStationText">--</strong>
           </p>
 
-          <button type="submit" id="checkBtn" class="btn-check">KIỂM TRA</button>
+          <button type="submit" id="checkBtn" class="btn-check is-station-locked" aria-disabled="true">KIỂM TRA</button>
 
-          <p class="station-lock-hint" id="stationLockHint" hidden>
+          <p class="station-lock-hint" id="stationLockHint">
             Chọn đài ở Bước 2 để mở khóa nút kiểm tra
           </p>
           <p class="lock-reason" id="lockReasonText" hidden></p>
@@ -335,6 +333,6 @@
     </button>
   </div>
 
-  <script src="app.js?v=20261202-slot11"></script>
+  <script src="app.js?v=20261202-v13"></script>
 </body>
 </html>

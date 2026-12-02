@@ -393,7 +393,7 @@ html[data-theme="dark"] .retention-tag {
 }
 
 .step-2-header {
-  align-items: flex-start;
+  align-items: center;
   margin-bottom: 14px;
 }
 
@@ -485,6 +485,8 @@ html[data-theme="dark"] .step-number {
 }
 
 .step-2-title {
+  flex: 1;
+  min-width: 0;
   font-size: 1.15rem;
   font-weight: 900;
   color: var(--text-main);
@@ -870,6 +872,30 @@ html[data-theme="dark"] .station-chip.is-selected {
   box-shadow: 0 0 0 3px rgba(217, 31, 38, 0.15);
 }
 
+.mb-code-input-wrap input.is-invalid {
+  border-color: #ef4444;
+  background: var(--primary-soft);
+  color: #b91c1c;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+html[data-theme="dark"] .mb-code-input-wrap input.is-invalid {
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+.mb-symbol-error:not([hidden]) {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #dc2626;
+}
+
+html[data-theme="dark"] .mb-symbol-error:not([hidden]) {
+  color: #fca5a5;
+}
+
 /* ==========================================================================
    DÒNG XÁC NHẬN ĐÀI ĐANG DÒ & NÚT KIỂM TRA
    ========================================================================== */
@@ -940,12 +966,22 @@ html[data-theme="dark"] .station-chip.is-selected {
   filter: none;
 }
 
-.station-lock-hint {
-  margin: 0;
-  font-size: 0.83rem;
-  font-weight: 600;
-  color: var(--text-muted);
+.station-lock-hint:not([hidden]) {
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #c2410c;
+  background: #ffedd5;
+  border: 1px solid #fb923c;
+  padding: 6px 16px;
+  border-radius: var(--radius-pill);
   text-align: center;
+}
+
+html[data-theme="dark"] .station-lock-hint:not([hidden]) {
+  color: #fde68a;
+  background: rgba(249, 115, 22, 0.22);
+  border-color: #fb923c;
 }
 
 .lock-reason {
@@ -1395,16 +1431,18 @@ html[data-theme="dark"] .claim-deadline-note.is-urgent strong {
   min-width: 320px;
 }
 
-.lottery-table.cols-2 {
-  min-width: 740px;
-}
+@media (min-width: 681px) {
+  .lottery-table.cols-2 {
+    min-width: 760px;
+  }
 
-.lottery-table.cols-3 {
-  min-width: 830px;
-}
+  .lottery-table.cols-3 {
+    min-width: 856px;
+  }
 
-.lottery-table.cols-4 {
-  min-width: 928px;
+  .lottery-table.cols-4 {
+    min-width: 926px;
+  }
 }
 
 .lottery-table th,
@@ -1506,26 +1544,50 @@ html[data-theme="dark"] .claim-deadline-note.is-urgent strong {
   gap: 8px 20px;
 }
 
-/* Khóa cố định cách chia hàng G4 & G6 theo số đài (MN & MT), giữ nguyên gap 6px 14px và căn giữa xen kẽ */
-.cols-2 .row-g4 .prize-numbers {
-  max-width: 344px;
-  margin: 0 auto;
-}
+/* Khóa cố định cách chia hàng G4 & G6 trên MÁY TÍNH (> 680px) theo số đài (MN & MT), mỗi số có chiều rộng cố định bằng nhau, giữ gap 6px 14px và căn giữa xen kẽ */
+@media (min-width: 681px) {
+  .cols-2 .row-g4 .prize-num,
+  .cols-3 .row-g4 .prize-num,
+  .cols-4 .row-g4 .prize-num {
+    flex: 0 0 70px;
+    width: 70px;
+    padding-left: 0;
+    padding-right: 0;
+    text-align: center;
+    white-space: nowrap;
+  }
 
-.cols-3 .row-g4 .prize-numbers {
-  max-width: 264px;
-  margin: 0 auto;
-}
+  .cols-2 .row-g4 .prize-numbers {
+    max-width: 360px;
+    margin: 0 auto;
+  }
 
-.cols-4 .row-g4 .prize-numbers {
-  max-width: 176px;
-  margin: 0 auto;
-}
+  .cols-3 .row-g4 .prize-numbers {
+    max-width: 280px;
+    margin: 0 auto;
+  }
 
-.cols-2 .row-g6 .prize-numbers,
-.cols-3 .row-g6 .prize-numbers,
-.cols-4 .row-g6 .prize-numbers {
-  flex-wrap: nowrap;
+  .cols-4 .row-g4 .prize-numbers {
+    max-width: 196px;
+    margin: 0 auto;
+  }
+
+  .cols-2 .row-g6 .prize-num,
+  .cols-3 .row-g6 .prize-num,
+  .cols-4 .row-g6 .prize-num {
+    flex: 0 0 54px;
+    width: 54px;
+    padding-left: 0;
+    padding-right: 0;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .cols-2 .row-g6 .prize-numbers,
+  .cols-3 .row-g6 .prize-numbers,
+  .cols-4 .row-g6 .prize-numbers {
+    flex-wrap: nowrap;
+  }
 }
 
 .prize-num {
@@ -1697,6 +1759,75 @@ html[data-theme="dark"] .claim-deadline-note.is-urgent strong {
   }
 }
 
+/* Bảng kết quả trên ĐIỆN THOẠI (<= 680px) — kiểu xskt: vừa khít màn hình không kéo ngang, mỗi số 1 dòng riêng */
+@media (max-width: 680px) {
+  .card.results-card {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .card.results-card .results-top-bar,
+  .card.results-card .region-tabs {
+    margin-left: 8px;
+    margin-right: 8px;
+  }
+
+  .table-viewport {
+    overflow-x: hidden;
+  }
+
+  .lottery-table,
+  .lottery-table.cols-2,
+  .lottery-table.cols-3,
+  .lottery-table.cols-4 {
+    min-width: 0;
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .lottery-table thead th.col-prize,
+  .lottery-table tbody th.prize-label-cell {
+    width: 30px;
+    padding: 8px 1px;
+    font-size: 0.78rem;
+  }
+
+  .lottery-table.mb-table thead th.col-prize,
+  .lottery-table.mb-table tbody th.prize-label-cell {
+    width: 50px;
+  }
+
+  .lottery-table th,
+  .lottery-table td {
+    padding: 8px 1px;
+    overflow-wrap: break-word;
+  }
+
+  .lottery-table thead th {
+    padding: 10px 1px;
+  }
+
+  .lottery-table:not(.mb-table) .prize-numbers {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    max-width: none;
+  }
+
+  .prize-num {
+    font-size: 0.94rem;
+    padding: 1px 0;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+
+  .row-db .prize-num {
+    font-size: 1.12rem;
+    letter-spacing: 0;
+  }
+}
+
 @media (max-width: 600px) {
   .container {
     padding: 0 14px;
@@ -1804,51 +1935,6 @@ html[data-theme="dark"] .claim-deadline-note.is-urgent strong {
   .region-tab {
     padding: 10px 6px;
     font-size: 0.88rem;
-  }
-
-  .lottery-table thead th.col-prize,
-  .lottery-table tbody th.prize-label-cell {
-    width: 48px;
-    padding: 10px 4px;
-    font-size: 0.78rem;
-  }
-
-  .lottery-table th,
-  .lottery-table td {
-    padding: 10px 6px;
-  }
-
-  .lottery-table.cols-2 {
-    min-width: 628px;
-  }
-
-  .lottery-table.cols-3 {
-    min-width: 702px;
-  }
-
-  .lottery-table.cols-4 {
-    min-width: 780px;
-  }
-
-  .cols-2 .row-g4 .prize-numbers {
-    max-width: 298px;
-  }
-
-  .cols-3 .row-g4 .prize-numbers {
-    max-width: 228px;
-  }
-
-  .cols-4 .row-g4 .prize-numbers {
-    max-width: 156px;
-  }
-
-  .prize-num {
-    font-size: 0.94rem;
-    padding: 1px 4px;
-  }
-
-  .row-db .prize-num {
-    font-size: 1.12rem;
   }
 
   .win-total-amount {
