@@ -1,8 +1,8 @@
 {
   "date": "2026-12-02",
   "dayOfWeek": 3,
-  "updatedAt": "2026-12-02T12:46:15.843Z",
-  "source": "xskt.com.vn",
+  "updatedAt": "2026-12-02T13:33:38.878Z",
+  "source": "minhngoc.net.vn",
   "regions": {
     "MN": [
       {
@@ -225,11 +225,11 @@
         "subtitle": "Bắc Ninh",
         "maDB": [
           "1MB",
-          "4MB",
-          "5MB",
-          "6MB",
+          "11MB",
           "9MB",
-          "11MB"
+          "6MB",
+          "5MB",
+          "4MB"
         ],
         "prizes": {
           "DB": [
