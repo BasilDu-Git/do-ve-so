@@ -2091,6 +2091,7 @@
   // 8. XỬ LÝ NÚT "KIỂM TRA" VÀ HIỂN THỊ KẾT QUẢ DÒ VÉ
   // ============================================================================
   let confettiLoadPromise = null;
+  let confettiTimerIds = [];
 
   function prefersReducedMotion() {
     try {
@@ -2129,60 +2130,118 @@
   }
 
   function triggerWinConfetti() {
+    confettiTimerIds.forEach(id => window.clearTimeout(id));
+    confettiTimerIds = [];
     if (prefersReducedMotion()) return;
+
+    const getWinBoxOrigins = () => {
+      try {
+        const vw = Number(window.innerWidth) || 0;
+        const vh = Number(window.innerHeight) || 0;
+        const boxEl =
+          (els.checkResultSection && els.checkResultSection.querySelector('.win-total-block')) ||
+          document.querySelector('.win-total-block') ||
+          (els.checkResultSection && els.checkResultSection.querySelector('.result-box.is-win'));
+        if (boxEl && typeof boxEl.getBoundingClientRect === 'function' && vw > 0 && vh > 0) {
+          const rect = boxEl.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < vh) {
+            const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+            return {
+              leftX: clamp(rect.left / vw, 0.02, 0.98),
+              rightX: clamp(rect.right / vw, 0.02, 0.98),
+              centerY: clamp((rect.top + rect.height / 2) / vh, 0.05, 0.95)
+            };
+          }
+        }
+      } catch (_) {}
+      return { leftX: 0.1, rightX: 0.9, centerY: 0.5 };
+    };
+
     ensureConfettiLoaded()
       .then(confettiFn => {
         if (prefersReducedMotion() || typeof confettiFn !== 'function') return;
         const isMobile = typeof window.innerWidth === 'number' && window.innerWidth < 600;
-        const mainParticles = isMobile ? 44 : 75;
-        const sideParticles = isMobile ? 24 : 38;
+        const mainParticles = isMobile ? 36 : 72;
+        const sideParticles = isMobile ? 30 : 60;
+        const boxParticles = isMobile ? 30 : 60;
         const baseOpts = {
-          ticks: 250,
-          scalar: isMobile ? 1.1 : 1.18,
+          ticks: 300,
+          scalar: isMobile ? 1.12 : 1.2,
           disableForReducedMotion: true,
           zIndex: 999
         };
 
-        // 3 đợt chính từ trái (0.15) -> giữa (0.5) -> phải (0.85), mỗi đợt cách nhau 250ms
+        // 1 chu kỳ: 5 đợt chính + 2 pháo góc dưới + 2 pháo từ 2 đầu ô đỏ kết quả (~600 hạt PC / ~300 hạt mobile)
         const mainBursts = [
-          { delay: 0, x: 0.15, y: 0.55, spread: 110, startVelocity: isMobile ? 40 : 43 },
-          { delay: 250, x: 0.5, y: 0.5, spread: 120, startVelocity: isMobile ? 42 : 45 },
-          { delay: 500, x: 0.85, y: 0.55, spread: 110, startVelocity: isMobile ? 40 : 43 }
+          { delay: 0, x: 0.1, y: 0.56, spread: 125, startVelocity: isMobile ? 45 : 47 },
+          { delay: 200, x: 0.3, y: 0.52, spread: 132, startVelocity: isMobile ? 46 : 49 },
+          { delay: 400, x: 0.5, y: 0.48, spread: 140, startVelocity: isMobile ? 48 : 50 },
+          { delay: 600, x: 0.7, y: 0.52, spread: 132, startVelocity: isMobile ? 46 : 49 },
+          { delay: 800, x: 0.9, y: 0.56, spread: 125, startVelocity: isMobile ? 45 : 47 }
         ];
 
-        mainBursts.forEach(b => {
-          window.setTimeout(() => {
+        // Lặp tổng cộng 3 chu kỳ giống hệt nhau: 0ms, 1500ms, 3000ms
+        const cycleOffsets = [0, 1500, 3000];
+        cycleOffsets.forEach(cycleDelay => {
+          mainBursts.forEach(b => {
+            const tid = window.setTimeout(() => {
+              if (prefersReducedMotion()) return;
+              confettiFn({
+                ...baseOpts,
+                particleCount: mainParticles,
+                spread: b.spread,
+                startVelocity: b.startVelocity,
+                origin: { x: b.x, y: b.y }
+              });
+            }, cycleDelay + b.delay);
+            confettiTimerIds.push(tid);
+          });
+
+          // 2 pháo phụ từ 2 góc dưới màn hình bắn chéo vào giữa
+          const sideTid = window.setTimeout(() => {
             if (prefersReducedMotion()) return;
             confettiFn({
               ...baseOpts,
-              particleCount: mainParticles,
-              spread: b.spread,
-              startVelocity: b.startVelocity,
-              origin: { x: b.x, y: b.y }
+              particleCount: sideParticles,
+              angle: 60,
+              spread: 75,
+              startVelocity: isMobile ? 46 : 50,
+              origin: { x: 0, y: 0.9 }
             });
-          }, b.delay);
-        });
+            confettiFn({
+              ...baseOpts,
+              particleCount: sideParticles,
+              angle: 120,
+              spread: 75,
+              startVelocity: isMobile ? 46 : 50,
+              origin: { x: 1, y: 0.9 }
+            });
+          }, cycleDelay + 250);
+          confettiTimerIds.push(sideTid);
 
-        // 2 pháo phụ từ 2 góc dưới (x=0 góc 60° và x=1 góc 120°) bắn chéo vào giữa lúc 3 đợt chính đang nổ
-        window.setTimeout(() => {
-          if (prefersReducedMotion()) return;
-          confettiFn({
-            ...baseOpts,
-            particleCount: sideParticles,
-            angle: 60,
-            spread: 65,
-            startVelocity: isMobile ? 42 : 45,
-            origin: { x: 0, y: 0.9 }
-          });
-          confettiFn({
-            ...baseOpts,
-            particleCount: sideParticles,
-            angle: 120,
-            spread: 65,
-            startVelocity: isMobile ? 42 : 45,
-            origin: { x: 1, y: 0.9 }
-          });
-        }, 200);
+          // 2 đợt bắn từ 2 đầu trái/phải của hộp đỏ "Tổng tiền thưởng cộng dồn" chéo vào giữa
+          const boxTid = window.setTimeout(() => {
+            if (prefersReducedMotion()) return;
+            const pos = getWinBoxOrigins();
+            confettiFn({
+              ...baseOpts,
+              particleCount: boxParticles,
+              angle: 60,
+              spread: 70,
+              startVelocity: isMobile ? 45 : 48,
+              origin: { x: pos.leftX, y: pos.centerY }
+            });
+            confettiFn({
+              ...baseOpts,
+              particleCount: boxParticles,
+              angle: 120,
+              spread: 70,
+              startVelocity: isMobile ? 45 : 48,
+              origin: { x: pos.rightX, y: pos.centerY }
+            });
+          }, cycleDelay + 500);
+          confettiTimerIds.push(boxTid);
+        });
       })
       .catch(() => {});
   }
