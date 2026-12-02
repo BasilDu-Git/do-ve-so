@@ -155,7 +155,7 @@
   };
 
   const POLL_INTERVAL_MS = 5000;
-  const SLOT_INTERVAL_MS = 70;
+  const SLOT_INTERVAL_MS = 150;
   const MAX_DAYS_BACK = 31;
   const RETENTION_DAYS = 32;
   const CLAIM_DEADLINE_DAYS = 30;
@@ -1862,6 +1862,13 @@
     return out;
   }
 
+  function randomMaDBCode() {
+    const num = Math.floor(Math.random() * 14) + 1;
+    const c1 = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+    const c2 = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+    return `${num}${c1}${c2}`;
+  }
+
   function stopSlotRoll() {
     if (state.slotTimerId !== null) {
       window.clearInterval(state.slotTimerId);
@@ -1873,14 +1880,18 @@
     stopSlotRoll();
     if (prefersReducedMotion() || !els.resultTableContainer) return;
 
-    const nodes = els.resultTableContainer.querySelectorAll('[data-slot-digits]');
+    const nodes = els.resultTableContainer.querySelectorAll('[data-slot-digits], [data-slot-madb]');
     if (!nodes || nodes.length === 0) return;
 
     const slotItems = [];
     nodes.forEach(el => {
-      const digits = Number(el.getAttribute('data-slot-digits')) || 0;
-      if (digits > 0) {
-        slotItems.push({ el, digits });
+      if (el.getAttribute('data-slot-madb')) {
+        slotItems.push({ el, type: 'madb', digits: 0 });
+      } else {
+        const digits = Number(el.getAttribute('data-slot-digits')) || 0;
+        if (digits > 0) {
+          slotItems.push({ el, type: 'digits', digits });
+        }
       }
     });
     if (slotItems.length === 0) return;
@@ -1891,7 +1902,8 @@
         return;
       }
       for (let i = 0; i < slotItems.length; i++) {
-        slotItems[i].el.textContent = randomDigitString(slotItems[i].digits);
+        const item = slotItems[i];
+        item.el.textContent = item.type === 'madb' ? randomMaDBCode() : randomDigitString(item.digits);
       }
     }, SLOT_INTERVAL_MS);
   }
@@ -1945,8 +1957,17 @@
       `;
     }
 
-    const colCountClass = stations.length >= 4 ? ' cols-4' : '';
-    const mbTableClass = region === 'MB' ? ' mb-table' : '';
+    const colCountClass =
+      region === 'MB'
+        ? ''
+        : stations.length >= 4
+          ? ' cols-4'
+          : stations.length === 3
+            ? ' cols-3'
+            : stations.length === 2
+              ? ' cols-2'
+              : '';
+    const regionTableClass = region === 'MB' ? ' mb-table' : region === 'MT' ? ' mt-table' : ' mn-table';
 
     const theadCols = stations
       .map(st => {
@@ -1963,9 +1984,20 @@
     if (region === 'MB') {
       const mbSt = stations[0];
       const codes = !isRegionWaiting && Array.isArray(mbSt?.maDB) ? mbSt.maDB : [];
-      const codeContent = codes.length > 0
-        ? `<div class="ma-db-list">${codes.map(c => `<span class="ma-db-chip">${escapeHtml(c)}</span>`).join('')}</div>`
-        : (isToday && regPhase.uiState === 'live' ? `<span class="prize-drawing">Đang quay...</span>` : `<span class="prize-empty">—</span>`);
+      let codeContent = `<span class="prize-empty">—</span>`;
+      if (codes.length > 0) {
+        codeContent = `<div class="ma-db-list">${codes.map(c => `<span class="ma-db-chip">${escapeHtml(c)}</span>`).join('')}</div>`;
+      } else if (isToday && regPhase.uiState === 'live') {
+        if (prefersReducedMotion()) {
+          codeContent = `<span class="prize-drawing">Đang quay...</span>`;
+        } else {
+          const rollingChips = Array.from(
+            { length: 6 },
+            () => `<span class="ma-db-chip" data-slot-madb="1" aria-label="Đang quay Mã ĐB">${randomMaDBCode()}</span>`
+          ).join('');
+          codeContent = `<div class="ma-db-list">${rollingChips}</div>`;
+        }
+      }
       maDbRowHtml = `
         <tr class="row-madb">
           <th scope="row" class="prize-label-cell">Mã ĐB</th>
@@ -1974,9 +2006,20 @@
       `;
     }
 
-    const tbodyRows = rowsSpec
+      const tbodyRows = rowsSpec
       .map(spec => {
-        const rowClass = spec.key === 'DB' ? 'row-db' : spec.key === 'G8' ? 'row-g8' : spec.key === 'G7' ? 'row-g7' : '';
+        const rowClass =
+          spec.key === 'DB'
+            ? 'row-db'
+            : spec.key === 'G8'
+              ? 'row-g8'
+              : spec.key === 'G7'
+                ? 'row-g7'
+                : spec.key === 'G6'
+                  ? 'row-g6'
+                  : spec.key === 'G4'
+                    ? 'row-g4'
+                    : '';
         const tds = stations
           .map(st => {
             const isCheckedStation =
@@ -2028,7 +2071,7 @@
 
     els.resultTableContainer.innerHTML = `
       ${topNoticeHtml}
-      <table class="lottery-table${colCountClass}${mbTableClass}">
+      <table class="lottery-table${colCountClass}${regionTableClass}">
         <thead>
           <tr>
             <th scope="col" class="col-prize">Giải</th>
