@@ -1535,6 +1535,16 @@ html[data-theme="dark"] .claim-deadline-note.is-urgent strong {
   font-weight: 900;
 }
 
+.prize-num.is-rolling {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  opacity: 1;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .prize-empty {
   color: var(--text-faint);
   font-weight: 600;

@@ -155,6 +155,7 @@
   };
 
   const POLL_INTERVAL_MS = 5000;
+  const SLOT_INTERVAL_MS = 70;
   const MAX_DAYS_BACK = 31;
   const RETENTION_DAYS = 32;
   const CLAIM_DEADLINE_DAYS = 30;
@@ -1068,6 +1069,7 @@
     pollInFlight: false,
     sseMap: {},
     clockTimerId: null,
+    slotTimerId: null,
     flashTimerId: null,
     lastPollAt: 0,
     lastCheckHighlight: null,
@@ -1852,7 +1854,50 @@
     }
   }
 
+  function randomDigitString(digits) {
+    let out = '';
+    for (let i = 0; i < digits; i++) {
+      out += Math.floor(Math.random() * 10);
+    }
+    return out;
+  }
+
+  function stopSlotRoll() {
+    if (state.slotTimerId !== null) {
+      window.clearInterval(state.slotTimerId);
+      state.slotTimerId = null;
+    }
+  }
+
+  function syncSlotRoll() {
+    stopSlotRoll();
+    if (prefersReducedMotion() || !els.resultTableContainer) return;
+
+    const nodes = els.resultTableContainer.querySelectorAll('[data-slot-digits]');
+    if (!nodes || nodes.length === 0) return;
+
+    const slotItems = [];
+    nodes.forEach(el => {
+      const digits = Number(el.getAttribute('data-slot-digits')) || 0;
+      if (digits > 0) {
+        slotItems.push({ el, digits });
+      }
+    });
+    if (slotItems.length === 0) return;
+
+    state.slotTimerId = window.setInterval(() => {
+      if (prefersReducedMotion()) {
+        stopSlotRoll();
+        return;
+      }
+      for (let i = 0; i < slotItems.length; i++) {
+        slotItems[i].el.textContent = randomDigitString(slotItems[i].digits);
+      }
+    }, SLOT_INTERVAL_MS);
+  }
+
   function renderBoard() {
+    stopSlotRoll();
     const vn = getVNNow();
     const ymd = state.selectedDate;
     updateStatusAndButtonLock(vn);
@@ -1954,7 +1999,15 @@
             });
 
             if (isToday && regPhase.uiState === 'live' && missingCount > 0) {
-              renderedNums.push(`<span class="prize-drawing">Đang quay...</span>`);
+              if (prefersReducedMotion()) {
+                renderedNums.push(`<span class="prize-drawing">Đang quay...</span>`);
+              } else {
+                for (let m = 0; m < missingCount; m++) {
+                  renderedNums.push(
+                    `<span class="prize-num is-rolling" data-slot-digits="${spec.digits}" aria-label="Đang quay ${spec.digits} chữ số">${randomDigitString(spec.digits)}</span>`
+                  );
+                }
+              }
             } else if (renderedNums.length === 0) {
               return `<td${tdClass}><span class="prize-empty">—</span></td>`;
             }
@@ -1987,6 +2040,8 @@
         </tbody>
       </table>
     `;
+
+    syncSlotRoll();
   }
 
   // ============================================================================
