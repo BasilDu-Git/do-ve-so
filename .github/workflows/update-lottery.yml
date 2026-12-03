@@ -1,18 +1,23 @@
 name: Update Lottery Results (32 Days)
 
 on:
-  schedule:
-    # Giờ Việt Nam (Asia/Ho_Chi_Minh = UTC+7):
-    # - 09:40 UTC = 16:40 VN (ngay sau khi Miền Nam quay xong)
-    # - 10:40 UTC = 17:40 VN (ngay sau khi Miền Trung quay xong)
-    # - 11:35 UTC = 18:35 VN (ngay sau khi Miền Bắc quay xong)
-    # - 11:40 UTC = 18:40 VN (cập nhật đầy đủ cả 3 miền)
-    # - 11:55 UTC = 18:55 VN (chạy dự phòng nếu hàng đợi GitHub Actions trễ)
-    - cron: '40 9 * * *'
-    - cron: '40 10 * * *'
-    - cron: '35 11 * * *'
-    - cron: '40 11 * * *'
-    - cron: '55 11 * * *'
+    schedule:
+      # Giờ Việt Nam (Asia/Ho_Chi_Minh = UTC+7):
+      # Chạy mỗi 15 phút từ 16:15 (Miền Nam bắt đầu quay) tới 19:15 VN,
+      # để một lượt trượt thì lượt sau chạy bù trong 15 phút (vụ 03/12 trượt 2 lượt).
+      - cron: '15 9 * * *'
+      - cron: '30 9 * * *'
+      - cron: '45 9 * * *'
+      - cron: '0 10 * * *'
+      - cron: '15 10 * * *'
+      - cron: '30 10 * * *'
+      - cron: '45 10 * * *'
+      - cron: '0 11 * * *'
+      - cron: '15 11 * * *'
+      - cron: '30 11 * * *'
+      - cron: '45 11 * * *'
+      - cron: '0 12 * * *'
+      - cron: '15 12 * * *'
   workflow_dispatch:
     inputs:
       date:
