@@ -18,16 +18,16 @@ on:
       - cron: '45 11 * * *'
       - cron: '0 12 * * *'
       - cron: '15 12 * * *'
-  workflow_dispatch:
-    inputs:
-      date:
-        description: 'Ngày cần lấy kết quả (YYYY-MM-DD, để trống = hôm nay giờ VN)'
-        required: false
-        default: ''
-      backfill_days:
-        description: 'Số ngày lùi lại cần cập nhật bổ sung (VD: 1..32, mặc định 1)'
-        required: false
-        default: '1'
+    workflow_dispatch:
+      inputs:
+        date:
+          description: 'Ngày cần lấy kết quả (YYYY-MM-DD, để trống = hôm nay giờ VN)'
+          required: false
+          default: ''
+        backfill_days:
+          description: 'Số ngày lùi lại cần cập nhật bổ sung (VD: 1..32, mặc định 1)'
+          required: false
+          default: '1'
 
 concurrency:
   group: update-lottery-data
