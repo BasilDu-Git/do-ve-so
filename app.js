@@ -162,6 +162,7 @@
   const CLAIM_URGENT_DAYS = 5;
   const CONFETTI_CDN_URL = 'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js';
   const THEME_STORAGE_KEY = 'doveso_theme';
+  const LIVE_CACHE_KEY_PREFIX = 'doveso_live_';
 
   const T_POLL_START = 16 * 3600;
   const T_FIRST_DRAW = 16 * 3600 + 15 * 60;
@@ -1069,6 +1070,8 @@
     dayDataCache: new Map(),
     liveDataToday: null,
     liveDataDate: '',
+    lastSavedLiveDate: '',
+    lastSavedLiveDatasetJson: '',
     isLoadingDate: false,
     pollTimerId: null,
     pollInFlight: false,
@@ -1323,13 +1326,100 @@
     };
   }
 
+  function saveLiveCacheToStorage() {
+    try {
+      const ymd = state.liveDataDate;
+      const dataset = state.liveDataToday;
+      if (!parseYMD(ymd) || !dataset || !dataset.regions) return false;
+
+      const hasAnyNumber = ['MN', 'MT', 'MB'].some(reg =>
+        Array.isArray(dataset.regions[reg]) && dataset.regions[reg].some(hasAnyDrawnNumber)
+      );
+      if (!hasAnyNumber) return false;
+
+      const datasetJson = JSON.stringify(dataset);
+      if (state.lastSavedLiveDate === ymd && state.lastSavedLiveDatasetJson === datasetJson) {
+        return false;
+      }
+
+      const payload = JSON.stringify({
+        savedAt: new Date().toISOString(),
+        dataset
+      });
+      localStorage.setItem(`${LIVE_CACHE_KEY_PREFIX}${ymd}`, payload);
+      state.lastSavedLiveDate = ymd;
+      state.lastSavedLiveDatasetJson = datasetJson;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function loadLiveCacheFromStorage(ymd) {
+    try {
+      if (!parseYMD(ymd)) return null;
+      const raw = localStorage.getItem(`${LIVE_CACHE_KEY_PREFIX}${ymd}`);
+      if (!raw) return null;
+
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || !parsed.dataset || typeof parsed.dataset !== 'object') {
+        return null;
+      }
+      if (parsed.dataset.date && String(parsed.dataset.date) !== ymd) {
+        return null;
+      }
+
+      const normalized = mergeDayDatasets(ymd, normalizeLotteryPayload(parsed.dataset, ymd));
+      const hasAnyNumber = ['MN', 'MT', 'MB'].some(reg =>
+        Array.isArray(normalized.regions[reg]) && normalized.regions[reg].some(hasAnyDrawnNumber)
+      );
+      if (!hasAnyNumber) return null;
+
+      return normalized;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function pruneOldLiveCacheFromStorage(todayYmd) {
+    try {
+      if (!parseYMD(todayYmd)) return;
+      const keepKey = `${LIVE_CACHE_KEY_PREFIX}${todayYmd}`;
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(LIVE_CACHE_KEY_PREFIX) && k !== keepKey) {
+          keysToRemove.push(k);
+        }
+      }
+      for (const k of keysToRemove) {
+        localStorage.removeItem(k);
+      }
+    } catch (_) {}
+  }
+
+  function ensureTodayLiveDataLoaded(todayYmd) {
+    if (!parseYMD(todayYmd)) return;
+    if (!state.liveDataToday || state.liveDataDate !== todayYmd) {
+      const cached = loadLiveCacheFromStorage(todayYmd);
+      if (cached) {
+        state.liveDataDate = todayYmd;
+        state.liveDataToday = cached;
+        state.lastSavedLiveDate = todayYmd;
+        state.lastSavedLiveDatasetJson = JSON.stringify(cached);
+      }
+    }
+  }
+
   function applyIncomingLiveDataset(ymd, partialDataset) {
     if (!partialDataset) return;
+    ensureTodayLiveDataLoaded(ymd);
     if (state.liveDataDate !== ymd || !state.liveDataToday) {
       state.liveDataDate = ymd;
       state.liveDataToday = createEmptyDaySkeleton(ymd);
     }
     state.liveDataToday = mergeDayDatasets(ymd, partialDataset, state.liveDataToday);
+    saveLiveCacheToStorage();
   }
 
   async function fetchXsktLiveRegionHttp(region, vn) {
@@ -1387,6 +1477,7 @@
     const vn = getVNNow();
 
     try {
+      ensureTodayLiveDataLoaded(vn.ymd);
       if (state.liveDataDate !== vn.ymd || !state.liveDataToday) {
         state.liveDataDate = vn.ymd;
         state.liveDataToday = createEmptyDaySkeleton(vn.ymd);
@@ -1406,6 +1497,7 @@
 
       // Ưu tiên xskt.com.vn trước, sau đó gộp bổ sung từ api.383.im
       state.liveDataToday = mergeDayDatasets(vn.ymd, xsktMN, xsktMT, xsktMB, api383, state.liveDataToday);
+      saveLiveCacheToStorage();
 
       // Nếu tới giờ quay của miền nào mà cả endpoint live lẫn API live đều chưa có số nào, thử thêm HTML trực tiếp xskt.com.vn
       const fallbackTasks = [];
@@ -1419,6 +1511,7 @@
       if (fallbackTasks.length > 0) {
         const htmlResults = await Promise.all(fallbackTasks);
         state.liveDataToday = mergeDayDatasets(vn.ymd, ...htmlResults, state.liveDataToday);
+        saveLiveCacheToStorage();
       }
 
       state.lastPollAt = Date.now();
@@ -1556,6 +1649,8 @@
     renderDateHelper(ymd, vn);
 
     if (ymd === vn.ymd) {
+      ensureTodayLiveDataLoaded(ymd);
+
       // Trước 16:00 hôm nay: chưa tới khung quay miền nào -> hiển thị bảng trống + đếm ngược theo miền
       if (vn.secOfDay < T_POLL_START) {
         stopLivePolling();
@@ -1602,6 +1697,9 @@
       state.lastKnownTodayYmd = vn.ymd;
       state.liveDataToday = null;
       state.liveDataDate = '';
+      state.lastSavedLiveDate = '';
+      state.lastSavedLiveDatasetJson = '';
+      pruneOldLiveCacheFromStorage(vn.ymd);
       syncDatePickerLimits();
       if (wasOnPrevToday) {
         setSelectedDate(vn.ymd, true);
@@ -2622,6 +2720,8 @@
 
     const vn = getVNNow();
     state.lastKnownTodayYmd = vn.ymd;
+    pruneOldLiveCacheFromStorage(vn.ymd);
+    ensureTodayLiveDataLoaded(vn.ymd);
     syncDatePickerLimits();
 
     state.selectedDate = vn.ymd;
@@ -2646,6 +2746,8 @@
     parseXsktLiveKqxs,
     parseXsktHtmlClient,
     mergeDayDatasets,
+    saveLiveCacheToStorage,
+    loadLiveCacheFromStorage,
     isStationComplete,
     isRegionComplete,
     isValidMbSymbolCode,
