@@ -843,6 +843,249 @@ async function fetchRegionFromMinhNgoc(region, ymd) {
   return [];
 }
 
+/**
+ * ============================================================================
+ * LỚP DỰ PHÒNG THỨ 5: xoso.me (chỉ chạy khi cả 3 lớp xskt.com.vn VÀ lớp 4 minhngoc.net.vn đều thất bại)
+ * - MN / MT (trang 30 ngày & trang theo thứ): mỗi ngày có tiêu đề <h2 class="tit-mien ...">... ngày D-M-YYYY</h2>
+ *   đi kèm bảng chính <table class="col(two|three|four)city colgiai extendable"> (loại trừ bảng firstlast-*).
+ *   Hàng đầu <tr class="gr-yellow"> chứa tên các đài mở thưởng; các ô giải chứa <div class="v-gdb | v-g1..v-g8(-k)">.
+ * - MB: trang xsmb-30-ngay trên xoso.me KHÔNG liệt kê dòng Mã ĐB (nên theo quy tắc bắt buộc >= 6 mã ĐB sẽ trả []),
+ *   còn trang chính XSMB / trang XSMB theo thứ trên xoso.me có đầy đủ <span class="v-madb">1MB - 11MB - ...</span>
+ *   và các ô <span class="v-gdb | v-g1 | v-g2-0..v-g7-3">.
+ * ============================================================================
+ */
+const XOSOME_30_URL = {
+  MN: 'https://xoso.me/xsmn-30-ngay-so-ket-qua-xo-so-kien-thiet-mien-nam.html',
+  MT: 'https://xoso.me/xsmt-30-ngay-so-ket-qua-xo-so-kien-thiet-mien-trung.html',
+  MB: 'https://xoso.me/xsmb-30-ngay-so-ket-qua-xo-so-kien-thiet-mien-bac.html'
+};
+const XOSOME_MAIN_MB_URL = 'https://xoso.me/xsmb-sxmb-xstd-xshn-kqxsmb-ket-qua-xo-so-mien-bac.html';
+const XOSOME_DOW_SLUG = {
+  0: 'chu-nhat',
+  1: 'thu-2',
+  2: 'thu-3',
+  3: 'thu-4',
+  4: 'thu-5',
+  5: 'thu-6',
+  6: 'thu-7'
+};
+const XOSOME_MIN_MA_DB = 6;
+
+function xosoMeUrls(region, ymd) {
+  const dow = parseYMD(ymd).getUTCDay();
+  const dowSlug = XOSOME_DOW_SLUG[dow];
+  if (region === 'MB') {
+    return [
+      XOSOME_30_URL.MB,
+      XOSOME_MAIN_MB_URL,
+      `https://xoso.me/xsmb-${dowSlug}-ket-qua-xo-so-mien-bac-${dowSlug}.html`
+    ];
+  }
+  if (region === 'MN') {
+    return [
+      XOSOME_30_URL.MN,
+      `https://xoso.me/xsmn-${dowSlug}-sxmn-ket-qua-xo-so-mien-nam-${dowSlug}.html`
+    ];
+  }
+  return [
+    XOSOME_30_URL.MT,
+    `https://xoso.me/xsmt-${dowSlug}-sxmt-ket-qua-xo-so-mien-trung-${dowSlug}.html`
+  ];
+}
+
+function xosoMeHeadingMatchesDate(headingHtml, region, ymd) {
+  const [yyyy, mm, dd] = ymd.split('-').map(Number);
+  const clean = cleanCellText(headingHtml);
+  const norm = normalizeText(clean);
+
+  // Loại trừ tiêu đề bài dự đoán / soi cầu / thống kê
+  if (/\b(du doan|soi cau|thong ke|quay thu)\b/.test(norm)) return false;
+
+  if (region === 'MN' && !/\b(xsmn|sxmn|mien nam)\b/.test(norm)) return false;
+  if (region === 'MT' && !/\b(xsmt|sxmt|mien trung)\b/.test(norm)) return false;
+  if (region === 'MB' && !/\b(xsmb|sxmb|kqxsmb|xstd|xshn|mien bac|xo so mb)\b/.test(norm)) return false;
+
+  const dateMatches = [...clean.matchAll(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/g)];
+  if (dateMatches.length === 0) return false;
+  return dateMatches.every(m => Number(m[1]) === dd && Number(m[2]) === mm && Number(m[3]) === yyyy);
+}
+
+function extractXosoMeDayBlock(html, region, ymd) {
+  const src = String(html || '');
+  if (!src) return null;
+
+  // 1. Tách theo các tiêu đề khối ngày <h2 class="tit-mien..."> hoặc <div class="tit-mien...">
+  const headingRegex = /<(h2|div)\b[^>]*\bclass=["'][^"']*\btit-mien\b[^"']*["'][^>]*>([\s\S]*?)<\/\1>/gi;
+  const headings = [...src.matchAll(headingRegex)];
+  for (let i = 0; i < headings.length; i++) {
+    const h = headings[i];
+    if (xosoMeHeadingMatchesDate(h[2], region, ymd)) {
+      const startIdx = h.index + h[0].length;
+      const endIdx = i + 1 < headings.length ? headings[i + 1].index : src.length;
+      return src.slice(startIdx, endIdx);
+    }
+  }
+
+  // 2. Trường hợp trang xsmb-30-ngay đặt tiêu đề ngày bên trong <table class="kqmb"> (<span class="title-a">XSMB ngày DD-MM-YYYY</span>)
+  if (region === 'MB') {
+    const tables = extractTables(src).filter(t => /\bclass=["'][^"']*\bkqmb\b/i.test((t.match(/<table\b[^>]*>/i) || [''])[0]));
+    for (const tbl of tables) {
+      const thMatch = tbl.match(/<th\b[^>]*>([\s\S]*?)<\/th>/i);
+      if (thMatch && xosoMeHeadingMatchesDate(thMatch[1], 'MB', ymd)) {
+        return tbl;
+      }
+    }
+  }
+
+  return null;
+}
+
+function parseXosoMeMBCodes(blockHtml) {
+  const m = String(blockHtml || '').match(/<span\b[^>]*\bclass=["'][^"']*\bv-madb\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i);
+  if (!m) return [];
+  const raw = cleanCellText(m[1]).toUpperCase();
+  const codes = raw
+    .split('-')
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (codes.length < XOSOME_MIN_MA_DB || !codes.every(c => /^\d{1,2}[A-Z]{2}$/.test(c))) {
+    return [];
+  }
+  return codes.sort((a, b) => (parseInt(a, 10) - parseInt(b, 10)) || a.localeCompare(b));
+}
+
+function xosoMeClassToPrizeKey(vClass) {
+  const norm = String(vClass || '').toLowerCase();
+  if (norm === 'v-gdb') return 'DB';
+  const m = norm.match(/^v-g([1-8])(?:-\d+)?$/);
+  return m ? `G${m[1]}` : null;
+}
+
+/**
+ * Parse trang xoso.me theo miền + ngày (độc lập hoàn toàn với parser xskt & minhngoc, không trộn nguồn trong 1 đài).
+ * MB bắt buộc phải có >= 6 mã ĐB hợp lệ (^\d{1,2}[A-Z]{2}$); nếu trang không liệt kê Mã ĐB thì trả [] (KHÔNG lưu).
+ */
+function parseXosoMePage(html, region, ymd) {
+  const block = extractXosoMeDayBlock(html, region, ymd);
+  if (!block) return [];
+  const dow = parseYMD(ymd).getUTCDay();
+
+  if (region === 'MB') {
+    const maDB = parseXosoMeMBCodes(block);
+    if (maDB.length < XOSOME_MIN_MA_DB || !maDB.every(c => /^\d{1,2}[A-Z]{2}$/.test(c))) {
+      return [];
+    }
+
+    const tables = extractTables(block).filter(t => {
+      const openTag = (t.match(/<table\b[^>]*>/i) || [''])[0];
+      return /\bkqmb\b/i.test(openTag) && !/\bfirstlast\b/i.test(openTag);
+    });
+    if (tables.length === 0) return [];
+
+    const prizes = {};
+    for (const key of Object.keys(PRIZE_SPECS_MB)) prizes[key] = [];
+
+    let hasInvalidToken = false;
+    const spanRegex = /<(?:span|div)\b[^>]*\bclass=["'][^"']*\b(v-(?:gdb|g[1-7])(?:-\d+)?)\b[^"']*["'][^>]*>([\s\S]*?)<\/(?:span|div)>/gi;
+    for (const sm of tables[0].matchAll(spanRegex)) {
+      const pKey = xosoMeClassToPrizeKey(sm[1]);
+      if (!pKey || !PRIZE_SPECS_MB[pKey]) continue;
+      const val = cleanCellText(sm[2]);
+      if (!/^\d+$/.test(val)) {
+        hasInvalidToken = true;
+        break;
+      }
+      prizes[pKey].push(val);
+    }
+    if (hasInvalidToken) return [];
+
+    const candidate = [{
+      code: 'mien-bac',
+      name: 'Miền Bắc',
+      subtitle: MB_SUBTITLE_BY_DOW[dow] || 'Hà Nội',
+      maDB,
+      prizes
+    }];
+    return validateRegionResult('MB', candidate, ymd).valid ? candidate : [];
+  }
+
+  const expectedCodes = WEEKLY_SCHEDULE[region]?.[dow] || [];
+  const tables = extractTables(block).filter(t => {
+    const openTag = (t.match(/<table\b[^>]*>/i) || [''])[0];
+    return /\bcolgiai\b/i.test(openTag) && !/\bfirstlast\b/i.test(openTag);
+  });
+  if (tables.length === 0) return [];
+
+  const rows = extractRows(tables[0]);
+  if (rows.length < 10) return [];
+
+  const headerCells = extractCells(rows[0]);
+  const stationColumns = [];
+  headerCells.forEach((cell, idx) => {
+    if (idx === 0) return;
+    const st = matchStation(cleanCellText(cell), region);
+    if (st && expectedCodes.includes(st.code) && !stationColumns.some(c => c.station.code === st.code)) {
+      stationColumns.push({ colIdx: idx, station: st });
+    }
+  });
+  if (stationColumns.length !== expectedCodes.length) return [];
+
+  const stationMap = new Map();
+  for (const col of stationColumns) {
+    stationMap.set(col.station.code, {
+      code: col.station.code,
+      name: col.station.name,
+      prizes: { DB: [], G1: [], G2: [], G3: [], G4: [], G5: [], G6: [], G7: [], G8: [] }
+    });
+  }
+
+  for (let r = 1; r < rows.length; r++) {
+    const cells = extractCells(rows[r]);
+    if (cells.length < stationColumns.length + 1) continue;
+    const rowPrizeKey = mapPrizeKey(cleanCellText(cells[0]), cells[0]);
+    if (!rowPrizeKey || !PRIZE_SPECS_MN_MT[rowPrizeKey]) continue;
+
+    for (const col of stationColumns) {
+      if (col.colIdx >= cells.length) continue;
+      const cellHtml = cells[col.colIdx];
+      const nums = [];
+      let badCell = false;
+      for (const dm of cellHtml.matchAll(/<div\b[^>]*\bclass=["'][^"']*\b(v-(?:gdb|g[1-8])(?:-\d+)?)\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi)) {
+        const divKey = xosoMeClassToPrizeKey(dm[1]);
+        if (divKey !== rowPrizeKey) continue;
+        const txt = cleanCellText(dm[2]);
+        if (!/^\d+$/.test(txt)) {
+          badCell = true;
+          break;
+        }
+        nums.push(txt);
+      }
+      stationMap.get(col.station.code).prizes[rowPrizeKey] = badCell ? [] : nums;
+    }
+  }
+
+  const ordered = expectedCodes.map(c => stationMap.get(c)).filter(Boolean);
+  return validateRegionResult(region, ordered, ymd).valid ? ordered : [];
+}
+
+async function fetchRegionFromXosoMe(region, ymd) {
+  const urls = xosoMeUrls(region, ymd);
+  for (const url of urls) {
+    try {
+      const html = await fetchHtml(url, true);
+      const parsed = parseXosoMePage(html, region, ymd);
+      if (parsed.length > 0) {
+        console.log(`[OK] Đã lấy & xác thực ${region} ngày ${ymd} từ trang dự phòng lớp 5 ${url} (${parsed.length} đài)`);
+        return parsed;
+      }
+      console.warn(`[WARN] Trang dự phòng lớp 5 ${url} chưa có dữ liệu đủ/hợp lệ cho ${region} ngày ${ymd}`);
+    } catch (err) {
+      console.warn(`[WARN] Không lấy được trang dự phòng lớp 5 ${url}: ${err.message}`);
+    }
+  }
+  return [];
+}
+
 // Ghi nhận nguồn dữ liệu từng miền theo ngày để ghi vào trường "source" của file JSON
 const regionSourceMap = new Map();
 
@@ -929,8 +1172,15 @@ async function fetchRegionForDate(region, ymd) {
     const fallbackResult = await fetchRegionFromMinhNgoc(region, ymd);
     if (fallbackResult.length > 0) {
       regionSourceMap.set(`${ymd}:${region}`, 'minhngoc.net.vn');
+      return fallbackResult;
     }
-    return fallbackResult;
+
+    // Cả 4 lớp trước đều thất bại cho miền/ngày này -> thử trang dự phòng xoso.me (lớp thứ 5)
+    const xosoMeResult = await fetchRegionFromXosoMe(region, ymd);
+    if (xosoMeResult.length > 0) {
+      regionSourceMap.set(`${ymd}:${region}`, 'xoso.me');
+    }
+    return xosoMeResult;
   }
   regionSourceMap.set(`${ymd}:${region}`, 'xskt.com.vn');
 
@@ -1014,6 +1264,7 @@ async function fetchAndSaveDate(ymd) {
     throw new Error(`Ngày quá khứ ${ymd} thiếu kết quả miền: ${missing.join(', ')} — hủy lưu để tránh dữ liệu thiếu/sai`);
   }
 
+  const sourceOrder = { 'xskt.com.vn': 1, 'minhngoc.net.vn': 2, 'xoso.me': 3 };
   const usedSources = new Set(
     ['MN', 'MT', 'MB']
       .map(r => regionSourceMap.get(`${ymd}:${r}`))
@@ -1025,7 +1276,9 @@ async function fetchAndSaveDate(ymd) {
     date: ymd,
     dayOfWeek: parseYMD(ymd).getUTCDay(),
     updatedAt: new Date().toISOString(),
-    source: Array.from(usedSources).sort((a, b) => (a === 'xskt.com.vn' ? -1 : b === 'xskt.com.vn' ? 1 : 0)).join(' + '),
+    source: Array.from(usedSources)
+      .sort((a, b) => (sourceOrder[a] || 99) - (sourceOrder[b] || 99))
+      .join(' + '),
     regions: {
       MN: mn,
       MT: mt,
@@ -1140,6 +1393,10 @@ module.exports = {
   parseRssFeed,
   parseMinhNgocPage,
   minhngocUrl,
+  parseXosoMePage,
+  parseXosoMeMBCodes,
+  xosoMeUrls,
+  fetchRegionFromXosoMe,
   validateRegionResult,
   fetchRegionForDate,
   fetchAndSaveDate
