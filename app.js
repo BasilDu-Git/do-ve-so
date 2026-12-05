@@ -2020,7 +2020,9 @@
     if (hasTick && els.mbSymbolInput.value !== '') {
       els.mbSymbolInput.value = '';
     }
-    els.mbSymbolInput.disabled = hasTick;
+    // Khong khoa o nhap khi tick — o nhap luon mo; bam vao o nhap se tu bo tick (xem focus listener).
+    els.mbSymbolInput.disabled = false;
+
 
     const raw = String(els.mbSymbolInput.value || '').trim().toUpperCase();
     const valid = hasTick ? true : isValidMbSymbolCode(raw);
@@ -2156,11 +2158,12 @@
       if (!els.checkResultSection || els.checkResultSection.hidden) return;
       const targetTop = computeMobileErrorScrollTop(errEl, companionEl);
       if (Math.abs(window.scrollY - targetTop) > 3) {
-        window.scrollTo({ top: targetTop, behavior: 'smooth' });
+        window.scrollTo({ top: targetTop, behavior: 'auto' });
       }
     };
 
     window.requestAnimationFrame(performScroll);
+    window.setTimeout(performScroll, 80);
 
     const t1 = window.setTimeout(performScroll, 140);
     const t2 = window.setTimeout(performScroll, 320);
@@ -2990,6 +2993,13 @@
         clearDisplayedWinLoseIfAny();
       });
       els.mbSymbolInput.addEventListener('keydown', submitFormOnEnter);
+      // Bam vao o nhap ma thi bo tick ca 2 o (de chi dung cach nhap ma).
+      els.mbSymbolInput.addEventListener('focus', () => {
+        if (els.mbTickMatch) els.mbTickMatch.checked = false;
+        if (els.mbTickDiff) els.mbTickDiff.checked = false;
+        syncMbSymbolValidationUI();
+        syncCheckButtonStationState();
+      });
     }
 
     els.clearTicketBtn.addEventListener('click', () => {
@@ -3008,7 +3018,7 @@
         }
         if (els.mbSymbolInput) {
           els.mbSymbolInput.value = '';
-          els.mbSymbolInput.disabled = true;
+          els.mbSymbolInput.disabled = false;
         }
       } else if (els.mbSymbolInput && !getMbTickChoice()) {
         els.mbSymbolInput.disabled = false;
