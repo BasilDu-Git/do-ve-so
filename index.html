@@ -40,7 +40,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261202-v14">
+  <link rel="stylesheet" href="style.css?v=20261205-v17">
 </head>
 <body>
   <header class="site-header">
@@ -85,7 +85,7 @@
     <!-- FORM DÒ VÉ THEO LUỒNG 3 BƯỚC RÕ RÀNG -->
     <section class="card checker-card" aria-labelledby="checkerHeading">
       <div class="card-header">
-        <h2 id="checkerHeading">Tra Cứu Vé Số Theo 3 Bước</h2>
+        <h2 id="checkerHeading"><span class="checker-heading-main">Tra Cứu Vé Số Nhanh Theo 3 Bước</span> <span class="checker-heading-highlight">Hoặc Bạn Có Thể</span> <span class="checker-heading-main">Tự Dò Theo Bảng Kết Quả Bên Dưới</span></h2>
         <span class="retention-tag">Lưu trữ 32 ngày gần nhất</span>
       </div>
 
@@ -159,7 +159,7 @@
                   inputmode="numeric"
                   pattern="[0-9]*"
                   maxlength="6"
-                  placeholder="Nhập 6 chữ số (VD: 279577)"
+                  placeholder="Nhập 6 chữ số (VD: 290520)"
                   required
                 >
                 <button type="button" class="icon-clear-btn" id="clearTicketBtn" title="Xóa số vé" aria-label="Xóa số vé" hidden>&times;</button>
@@ -171,24 +171,25 @@
                 <span class="mb-symbol-title">Ký hiệu vé Miền Bắc (phân biệt Giải ĐB 500 triệu &amp; Phụ ĐB 25 triệu khi trùng 5 số ĐB):</span>
                 <div class="mb-symbol-controls">
                   <label class="radio-pill">
-                    <input type="radio" name="mbSymbolMode" value="match" checked>
-                    <span>Trùng ký hiệu ĐB (500 triệu)</span>
+                    <input type="checkbox" id="mbTickMatch" value="match">
+                    <span>Trùng mã ký hiệu</span>
                   </label>
                   <label class="radio-pill">
-                    <input type="radio" name="mbSymbolMode" value="diff">
-                    <span>Khác ký hiệu - Phụ ĐB (25 triệu)</span>
+                    <input type="checkbox" id="mbTickDiff" value="diff">
+                    <span>Khác mã ký hiệu</span>
                   </label>
                   <div class="mb-code-input-wrap">
                     <input
                       type="text"
                       id="mbSymbolInput"
                       maxlength="4"
-                      placeholder="Hoặc nhập mã (VD: 7MA)"
+                      placeholder="Hoặc nhập mã (VD: 12MA)"
                       aria-label="Nhập ký hiệu vé Miền Bắc"
                     >
                   </div>
                 </div>
-                <small class="mb-symbol-error" id="mbSymbolError" role="alert" hidden>Mã ký hiệu không hợp lệ — chỉ nhận 1–2 chữ số kèm 2 chữ cái in hoa (VD: 7MA, 15KR, 20LR)</small>
+                <small class="mb-symbol-hint" id="mbSymbolHint">Nhập mã ký hiệu trên vé (tick ô hoặc nhập mã) để xác định giải Đặc biệt (500tr) hay Phụ Đặc biệt (25tr).</small>
+                <small class="mb-symbol-error" id="mbSymbolError" role="alert" hidden>Mã ký hiệu không hợp lệ — chỉ nhận 1–2 chữ số kèm 2 chữ cái in hoa (VD: 12MA, 7MA, 15KR)</small>
               </div>
             </div>
           </div>
@@ -335,6 +336,6 @@
     </button>
   </div>
 
-  <script src="app.js?v=20261203-v15"></script>
+  <script src="app.js?v=20261205-v17"></script>
 </body>
 </html>

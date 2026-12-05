@@ -365,6 +365,8 @@
     return diffs;
   }
 
+  const MB_SYMBOL_REGEX = /^\d{1,2}[A-Z]{2}$/;
+
   function evaluateTicket(ticket, stationData, region, mbOptions = {}) {
     const wins = [];
     const hitNumbersByPrize = {};
@@ -435,41 +437,60 @@
         ? stationData.maDB.map(c => String(c).trim().toUpperCase()).filter(Boolean)
         : [];
       const typedCode = String(mbOptions.symbolCode || '').trim().toUpperCase();
-      const mode = mbOptions.symbolMode === 'diff' ? 'diff' : 'match';
+      const tickChoice =
+        mbOptions.symbolTick === 'match'
+          ? 'match'
+          : mbOptions.symbolTick === 'diff'
+            ? 'diff'
+            : '';
 
       for (const rawDb of dbArr) {
         const db = String(rawDb || '').trim();
         if (!/^\d{5}$/.test(db)) continue;
 
         if (ticket === db) {
-          let isSpecial = mode === 'match';
-          let symbolExplain = isSpecial ? 'cùng ký hiệu ĐB' : 'khác ký hiệu ĐB';
+          let hasSymbolDecision = false;
+          let isSpecial = false;
+          let symbolExplain = '';
 
-          if (typedCode && maDB.length > 0) {
+          if (typedCode && MB_SYMBOL_REGEX.test(typedCode)) {
+            hasSymbolDecision = true;
             isSpecial = maDB.includes(typedCode);
             symbolExplain = isSpecial
               ? `ký hiệu ${typedCode} trùng Mã ĐB`
-              : `ký hiệu ${typedCode} khác Mã ĐB (${maDB.join(', ')})`;
+              : maDB.length > 0
+                ? `ký hiệu ${typedCode} khác Mã ĐB (${maDB.join(', ')})`
+                : `ký hiệu ${typedCode} khác Mã ĐB`;
+          } else if (tickChoice === 'match') {
+            hasSymbolDecision = true;
+            isSpecial = true;
+            symbolExplain = 'cùng ký hiệu ĐB';
+          } else if (tickChoice === 'diff') {
+            hasSymbolDecision = true;
+            isSpecial = false;
+            symbolExplain = 'khác ký hiệu ĐB';
           }
 
-          if (isSpecial) {
-            wins.push({
-              prizeKey: 'DB',
-              prizeName: 'Giải Đặc biệt',
-              matchedNumber: db,
-              ruleDesc: `Trùng 5 số Giải ĐB (${db}) - ${symbolExplain}`,
-              amount: 500000000
-            });
-          } else {
-            wins.push({
-              prizeKey: 'PHU_DB',
-              prizeName: 'Giải Phụ đặc biệt',
-              matchedNumber: db,
-              ruleDesc: `Trùng 5 số Giải ĐB (${db}) - ${symbolExplain}`,
-              amount: 25000000
-            });
+          if (hasSymbolDecision) {
+            if (isSpecial) {
+              wins.push({
+                prizeKey: 'DB',
+                prizeName: 'Giải Đặc biệt',
+                matchedNumber: db,
+                ruleDesc: `Trùng 5 số Giải ĐB (${db}) - ${symbolExplain}`,
+                amount: 500000000
+              });
+            } else {
+              wins.push({
+                prizeKey: 'PHU_DB',
+                prizeName: 'Giải Phụ đặc biệt',
+                matchedNumber: db,
+                ruleDesc: `Trùng 5 số Giải ĐB (${db}) - ${symbolExplain}`,
+                amount: 25000000
+              });
+            }
+            markHit('DB', db);
           }
-          markHit('DB', db);
         }
 
         if (ticket.slice(-2) === db.slice(-2)) {
@@ -1100,7 +1121,10 @@
     els.digitCounter = document.getElementById('digitCounter');
     els.ticketLengthHint = document.getElementById('ticketLengthHint');
     els.mbSymbolPanel = document.getElementById('mbSymbolPanel');
+    els.mbTickMatch = document.getElementById('mbTickMatch');
+    els.mbTickDiff = document.getElementById('mbTickDiff');
     els.mbSymbolInput = document.getElementById('mbSymbolInput');
+    els.mbSymbolHint = document.getElementById('mbSymbolHint');
     els.mbSymbolError = document.getElementById('mbSymbolError');
     els.todayStationsChips = document.getElementById('todayStationsChips');
     els.activeStationConfirm = document.getElementById('activeStationConfirm');
@@ -1780,15 +1804,25 @@
       els.lockReasonText.hidden = true;
     }
 
-    // Khi chưa chọn đài: làm mờ/khóa nút KIỂM TRA + hiện dòng lưu ý sáng bên dưới; bấm nút sẽ tự cuộn về Bước 2
-    if (!hasStation) {
+    // Khi chưa chọn đài: hiện dòng lưu ý chọn đài ở Bước 2.
+    // Nút KIỂM TRA bị khóa (is-station-locked + aria-disabled) khi chưa chọn đài hoặc chưa nhập đủ số / mã ký hiệu MB.
+    els.stationLockHint.hidden = hasStation;
+
+    const isReadyToCheck = hasStation && isCheckInputComplete();
+    if (!isReadyToCheck) {
       els.checkBtn.classList.add('is-station-locked');
       els.checkBtn.setAttribute('aria-disabled', 'true');
-      els.stationLockHint.hidden = false;
     } else {
       els.checkBtn.classList.remove('is-station-locked');
       els.checkBtn.setAttribute('aria-disabled', 'false');
-      els.stationLockHint.hidden = true;
+      if (
+        els.checkResultSection &&
+        !els.checkResultSection.hidden &&
+        els.checkResultSection.querySelector('.result-box.is-error') &&
+        !els.checkResultSection.querySelector('[data-check-countdown]')
+      ) {
+        els.checkResultSection.hidden = true;
+      }
     }
   }
 
@@ -1896,7 +1930,7 @@
       const reqDigits = regMeta.ticketDigits;
       els.ticketNumberInput.maxLength = reqDigits;
       els.ticketNumberInput.placeholder =
-        reqDigits === 5 ? 'Nhập 5 chữ số (VD: 58392)' : 'Nhập 6 chữ số (VD: 279577)';
+        reqDigits === 5 ? 'Nhập 5 chữ số (VD: 29520)' : 'Nhập 6 chữ số (VD: 290520)';
       els.ticketLengthHint.textContent =
         reqDigits === 5
           ? 'Vé số Miền Bắc gồm 5 chữ số (00000 - 99999)'
@@ -1909,6 +1943,8 @@
       els.mbSymbolPanel.hidden = station.region !== 'MB';
       if (station.region === 'MB') {
         syncMbSymbolValidationUI();
+      } else {
+        resetMbSymbolInputs();
       }
 
       if (state.activeRegion !== station.region) {
@@ -1916,7 +1952,10 @@
         if (shouldRenderBoard) renderBoard();
       }
     } else {
+      els.ticketNumberInput.maxLength = 6;
+      els.ticketNumberInput.placeholder = 'Nhập 6 chữ số (VD: 290520)';
       els.mbSymbolPanel.hidden = true;
+      resetMbSymbolInputs();
       els.ticketLengthHint.textContent = 'Vui lòng chọn đài ở Bước 2 trước khi kiểm tra (6 số cho Nam/Trung, 5 số cho Bắc)';
     }
 
@@ -1925,21 +1964,73 @@
     syncCheckButtonStationState();
   }
 
-  const MB_SYMBOL_REGEX = /^\d{1,2}[A-Z]{2}$/;
+  function getMbTickChoice() {
+    if (els.mbTickMatch && els.mbTickMatch.checked) return 'match';
+    if (els.mbTickDiff && els.mbTickDiff.checked) return 'diff';
+    return '';
+  }
+
+  function syncMbTickPillClasses() {
+    if (els.mbTickMatch) {
+      const pill = els.mbTickMatch.closest('.radio-pill');
+      if (pill) pill.classList.toggle('is-checked', els.mbTickMatch.checked);
+    }
+    if (els.mbTickDiff) {
+      const pill = els.mbTickDiff.closest('.radio-pill');
+      if (pill) pill.classList.toggle('is-checked', els.mbTickDiff.checked);
+    }
+  }
+
+  function resetMbSymbolInputs() {
+    if (els.mbTickMatch) els.mbTickMatch.checked = false;
+    if (els.mbTickDiff) els.mbTickDiff.checked = false;
+    if (els.mbSymbolInput) {
+      els.mbSymbolInput.value = '';
+      els.mbSymbolInput.disabled = false;
+    }
+    syncMbSymbolValidationUI();
+  }
 
   function isValidMbSymbolCode(rawVal) {
-    const trimmed = String(rawVal || '').trim();
+    const trimmed = String(rawVal || '').trim().toUpperCase();
     if (!trimmed) return true;
     return MB_SYMBOL_REGEX.test(trimmed);
   }
 
+  function isMbSymbolReady() {
+    if (getMbTickChoice()) return true;
+    const raw = String(els.mbSymbolInput?.value || '').trim().toUpperCase();
+    return raw.length > 0 && MB_SYMBOL_REGEX.test(raw);
+  }
+
+  function isCheckInputComplete() {
+    const station = state.selectedStation;
+    if (!station) return false;
+    const reqDigits = REGION_META[station.region].ticketDigits;
+    const cleaned = String(els.ticketNumberInput?.value || '').replace(/\D+/g, '');
+    if (cleaned.length !== reqDigits) return false;
+    if (station.region === 'MB' && !isMbSymbolReady()) return false;
+    return true;
+  }
+
   function syncMbSymbolValidationUI() {
+    syncMbTickPillClasses();
     if (!els.mbSymbolInput) return true;
-    const valid = isValidMbSymbolCode(els.mbSymbolInput.value);
+    const hasTick = Boolean(getMbTickChoice());
+    if (hasTick && els.mbSymbolInput.value !== '') {
+      els.mbSymbolInput.value = '';
+    }
+    els.mbSymbolInput.disabled = hasTick;
+
+    const raw = String(els.mbSymbolInput.value || '').trim().toUpperCase();
+    const valid = hasTick ? true : isValidMbSymbolCode(raw);
     els.mbSymbolInput.classList.toggle('is-invalid', !valid);
     els.mbSymbolInput.setAttribute('aria-invalid', valid ? 'false' : 'true');
     if (els.mbSymbolError) {
       els.mbSymbolError.hidden = valid;
+    }
+    if (els.mbSymbolHint) {
+      els.mbSymbolHint.hidden = hasTick || raw.length > 0;
     }
     return valid;
   }
@@ -1953,6 +2044,7 @@
     els.digitCounter.textContent = `${cleaned.length}/${reqDigits} số`;
     els.digitCounter.classList.toggle('is-complete', cleaned.length === reqDigits);
     els.clearTicketBtn.hidden = cleaned.length === 0;
+    syncCheckButtonStationState();
   }
 
   /**
@@ -1978,6 +2070,137 @@
         els.step2Box.classList.remove('is-flashing');
       }, 900);
     }
+  }
+
+  function focusWithoutScroll(el) {
+    if (!el || typeof el.focus !== 'function') return;
+    try {
+      el.focus({ preventScroll: true });
+    } catch (_) {
+      el.focus();
+    }
+  }
+
+  let errorViewportSyncCleanup = null;
+
+  function isDesktopViewport() {
+    const w = window.innerWidth || document.documentElement.clientWidth || 0;
+    if (w <= 768) return false;
+    const isCoarseOnly =
+      window.matchMedia &&
+      window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    if (isCoarseOnly && w <= 1024) return false;
+    return true;
+  }
+
+  /**
+   * Trên máy tính: cuộn trang (smooth) để che Bước 1 (ô chọn ngày) và hiển thị từ Bước 2 trở đi
+   */
+  function scrollToStep2OnDesktop() {
+    if (!els.step2Box) return;
+    if (typeof errorViewportSyncCleanup === 'function') {
+      errorViewportSyncCleanup();
+      errorViewportSyncCleanup = null;
+    }
+    const topMargin = 14;
+    const step2TopDoc = window.scrollY + els.step2Box.getBoundingClientRect().top;
+    const targetTop = Math.max(0, Math.round(step2TopDoc - topMargin));
+    window.scrollTo({ top: targetTop, behavior: 'smooth' });
+  }
+
+  function computeMobileErrorScrollTop(errEl, companionEl) {
+    const vv = window.visualViewport;
+    const visibleH = vv && vv.height > 0 ? vv.height : window.innerHeight;
+    const vvOffsetTop = vv ? vv.offsetTop : 0;
+
+    const errRect = errEl.getBoundingClientRect();
+    const errTopInVisible = errRect.top - vvOffsetTop;
+    let targetErrTop = Math.max(8, (visibleH - errRect.height) / 2);
+
+    // Nếu vùng nhìn thấy đủ chứa đồng thời cả ô nhập Bước 3 lẫn hộp lỗi (như MN/MT trên điện thoại),
+    // giữ ô nhập Bước 3 nằm trọn trong khung nhìn phía trên để người dùng gõ ngay và tránh trình duyệt tự giật cuộn,
+    // đồng thời hộp lỗi vẫn nằm gọn ở khoảng giữa phía trên bàn phím.
+    if (companionEl && !companionEl.hidden) {
+      const compRect = companionEl.getBoundingClientRect();
+      const spanHeight = errRect.bottom - compRect.top;
+      const topPad = 10;
+      const bottomPad = 12;
+
+      if (spanHeight > 0 && spanHeight <= visibleH - (topPad + bottomPad)) {
+        const offsetCompToErr = errRect.top - compRect.top;
+        const minErrTopForCompanion = topPad + offsetCompToErr;
+        const maxErrTopAboveKeyboard = visibleH - bottomPad - errRect.height;
+        if (targetErrTop < minErrTopForCompanion) {
+          targetErrTop = Math.min(minErrTopForCompanion, maxErrTopAboveKeyboard);
+        }
+      }
+    }
+
+    const deltaY = errTopInVisible - targetErrTop;
+    return Math.max(0, Math.round(window.scrollY + deltaY));
+  }
+
+  /**
+   * Trên điện thoại: cuộn trang sao cho hộp lỗi đỏ nằm ở khoảng giữa vùng nhìn thấy (phía trên bàn phím ảo)
+   */
+  function scrollErrorBoxOnMobile(companionEl) {
+    if (!els.checkResultSection || els.checkResultSection.hidden) return;
+    const errEl = els.checkResultSection.querySelector('.result-box') || els.checkResultSection;
+
+    if (typeof errorViewportSyncCleanup === 'function') {
+      errorViewportSyncCleanup();
+      errorViewportSyncCleanup = null;
+    }
+
+    const performScroll = () => {
+      if (!els.checkResultSection || els.checkResultSection.hidden) return;
+      const targetTop = computeMobileErrorScrollTop(errEl, companionEl);
+      if (Math.abs(window.scrollY - targetTop) > 3) {
+        window.scrollTo({ top: targetTop, behavior: 'smooth' });
+      }
+    };
+
+    window.requestAnimationFrame(performScroll);
+
+    const t1 = window.setTimeout(performScroll, 140);
+    const t2 = window.setTimeout(performScroll, 320);
+    let rafId = null;
+
+    const onViewportChange = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(performScroll);
+    };
+
+    const cancelOnUserGesture = () => {
+      if (errorViewportSyncCleanup) {
+        errorViewportSyncCleanup();
+      }
+    };
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', onViewportChange);
+    }
+    window.addEventListener('touchmove', cancelOnUserGesture, { passive: true });
+    window.addEventListener('wheel', cancelOnUserGesture, { passive: true });
+
+    const timerDone = window.setTimeout(() => {
+      if (errorViewportSyncCleanup) {
+        errorViewportSyncCleanup();
+      }
+    }, 520);
+
+    errorViewportSyncCleanup = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(timerDone);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', onViewportChange);
+      }
+      window.removeEventListener('touchmove', cancelOnUserGesture);
+      window.removeEventListener('wheel', cancelOnUserGesture);
+      errorViewportSyncCleanup = null;
+    };
   }
 
   function randomDigitString(digits) {
@@ -2458,16 +2681,60 @@
       return;
     }
 
-    if (station.region === 'MB' && els.mbSymbolInput && !syncMbSymbolValidationUI()) {
+    const regMeta = REGION_META[station.region];
+    const reqDigits = regMeta.ticketDigits;
+    const ticket = els.ticketNumberInput.value.replace(/\D+/g, '');
+    const onDesktop = isDesktopViewport();
+
+    if (ticket.length !== reqDigits) {
       renderValidationMessage(
-        'Mã ký hiệu vé Miền Bắc không hợp lệ',
-        'Mã ký hiệu vé Miền Bắc chỉ nhận đúng định dạng <strong>1–2 chữ số + 2 chữ cái in hoa</strong> (ví dụ: <strong>7MA</strong>, <strong>15KR</strong>, <strong>20LR</strong>). Vui lòng sửa lại hoặc xóa trống ô mã trước khi dò.'
+        'SỐ VÉ CHƯA ĐỦ CHỮ SỐ',
+        `Đài <strong>${escapeHtml(station.name)}</strong> (${escapeHtml(regMeta.name)}) yêu cầu nhập đúng <strong>${reqDigits} chữ số</strong> ở Bước 3.`
       );
-      els.mbSymbolInput.focus();
+      if (onDesktop) {
+        focusWithoutScroll(els.ticketNumberInput);
+        scrollToStep2OnDesktop();
+      } else {
+        if (document.activeElement !== els.ticketNumberInput) {
+          focusWithoutScroll(els.ticketNumberInput);
+        }
+        scrollErrorBoxOnMobile(els.ticketNumberInput);
+      }
       return;
     }
 
-    const regMeta = REGION_META[station.region];
+    if (station.region === 'MB') {
+      if (els.mbSymbolInput && !syncMbSymbolValidationUI()) {
+        renderValidationMessage(
+          'MÃ KÝ HIỆU VÉ MIỀN BẮC KHÔNG HỢP LỆ',
+          'Mã ký hiệu vé Miền Bắc chỉ nhận đúng định dạng <strong>1–2 chữ số + 2 chữ cái in hoa</strong> (ví dụ: <strong>12MA</strong>, <strong>7MA</strong>, <strong>15KR</strong>). Vui lòng sửa lại hoặc xóa trống ô mã trước khi dò.'
+        );
+        if (onDesktop) {
+          focusWithoutScroll(els.mbSymbolInput);
+          scrollToStep2OnDesktop();
+        } else {
+          if (document.activeElement !== els.mbSymbolInput) {
+            focusWithoutScroll(els.mbSymbolInput);
+          }
+          scrollErrorBoxOnMobile(els.mbSymbolInput);
+        }
+        return;
+      }
+
+      if (!isMbSymbolReady()) {
+        renderValidationMessage(
+          'CHƯA CHỌN MÃ KÝ HIỆU',
+          "Bạn chưa tick ô mã ký hiệu hoặc nhập mã ký hiệu. Vui lòng tick ô <strong>'Trùng mã ký hiệu'</strong> hoặc <strong>'Khác mã ký hiệu'</strong>, hoặc nhập mã ký hiệu để tính tiền thưởng."
+        );
+        if (onDesktop) {
+          scrollToStep2OnDesktop();
+        } else {
+          scrollErrorBoxOnMobile(null);
+        }
+        return;
+      }
+    }
+
     if (ymd === vn.ymd && vn.secOfDay < regMeta.startSec) {
       const remainSec = Math.max(0, regMeta.startSec - vn.secOfDay);
       const cdStr = formatCountdown(remainSec);
@@ -2475,18 +2742,11 @@
         'Chưa quay thưởng',
         `<strong>Chưa quay thưởng — ${escapeHtml(regMeta.name)} mở lúc ${escapeHtml(regMeta.timeLabel)}</strong><br>Đếm ngược tới giờ mở thưởng đài <strong>${escapeHtml(station.name)}</strong>: <strong data-check-countdown="${escapeHtml(station.region)}" data-check-date="${escapeHtml(ymd)}">${escapeHtml(cdStr)}</strong>`
       );
-      els.checkResultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      return;
-    }
-
-    const reqDigits = regMeta.ticketDigits;
-    const ticket = els.ticketNumberInput.value.replace(/\D+/g, '');
-    if (ticket.length !== reqDigits) {
-      renderValidationMessage(
-        'Số vé chưa đủ chữ số',
-        `Đài <strong>${escapeHtml(station.name)}</strong> (${escapeHtml(regMeta.name)}) yêu cầu nhập đúng <strong>${reqDigits} chữ số</strong> ở Bước 3.`
-      );
-      els.ticketNumberInput.focus();
+      if (onDesktop) {
+        scrollToStep2OnDesktop();
+      } else {
+        els.checkResultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
       return;
     }
 
@@ -2505,6 +2765,11 @@
         'Đài không mở thưởng ngày này',
         `Đài <strong>${escapeHtml(station.name)}</strong> không có lịch quay vào <strong>${escapeHtml(formatDisplayDate(ymd))}</strong>.<br>Các đài mở thưởng ngày này: <strong>${escapeHtml(listNames)}</strong>.`
       );
+      if (onDesktop) {
+        scrollToStep2OnDesktop();
+      } else {
+        els.checkResultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
       return;
     }
 
@@ -2513,12 +2778,16 @@
         'Chưa có kết quả đài này',
         `Đài <strong>${escapeHtml(station.name)}</strong> ngày <strong>${escapeHtml(formatShortDate(ymd))}</strong> chưa có kết quả mở thưởng (giờ quay ${escapeHtml(regMeta.name)}: <strong>${escapeHtml(regMeta.timeLabel)}</strong>).`
       );
+      if (onDesktop) {
+        scrollToStep2OnDesktop();
+      } else {
+        els.checkResultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
       return;
     }
 
-    const selectedModeEl = document.querySelector('input[name="mbSymbolMode"]:checked');
     const mbOptions = {
-      symbolMode: selectedModeEl ? selectedModeEl.value : 'match',
+      symbolTick: getMbTickChoice(),
       symbolCode: els.mbSymbolInput ? els.mbSymbolInput.value : ''
     };
 
@@ -2602,7 +2871,11 @@
       `;
     }
 
-    els.checkResultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if (onDesktop) {
+      scrollToStep2OnDesktop();
+    } else {
+      els.checkResultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
 
   // ============================================================================
@@ -2636,6 +2909,8 @@
 
       state.lastCheckHighlight = null;
       els.checkResultSection.hidden = true;
+      els.ticketNumberInput.value = '';
+      resetMbSymbolInputs();
 
       if (state.selectedStation && state.selectedStation.code === st.code) {
         // Bỏ chọn đài hiện tại -> nút KIỂM TRA tự mờ đi & hiện dòng nhắc chọn đài ở Bước 2
@@ -2670,6 +2945,31 @@
 
     els.ticketNumberInput.addEventListener('keydown', submitFormOnEnter);
 
+    const clearDisplayedWinLoseIfAny = () => {
+      if (
+        els.checkResultSection &&
+        !els.checkResultSection.hidden &&
+        els.checkResultSection.querySelector('.result-box.is-win, .result-box.is-lose')
+      ) {
+        els.checkResultSection.hidden = true;
+        state.lastCheckHighlight = null;
+        renderBoard();
+      }
+    };
+
+    if (els.checkBtn) {
+      els.checkBtn.addEventListener('mousedown', evt => {
+        if (
+          !isDesktopViewport() &&
+          els.checkBtn.classList.contains('is-station-locked') &&
+          state.selectedStation &&
+          document.activeElement === els.ticketNumberInput
+        ) {
+          evt.preventDefault();
+        }
+      });
+    }
+
     if (els.mbSymbolInput) {
       els.mbSymbolInput.addEventListener('input', () => {
         const pos = els.mbSymbolInput.selectionStart;
@@ -2680,7 +2980,14 @@
             els.mbSymbolInput.setSelectionRange(pos, pos);
           } catch (_) {}
         }
+        if (els.mbSymbolInput.value.length > 0) {
+          if (els.mbTickMatch) els.mbTickMatch.checked = false;
+          if (els.mbTickDiff) els.mbTickDiff.checked = false;
+          els.mbSymbolInput.disabled = false;
+        }
         syncMbSymbolValidationUI();
+        syncCheckButtonStationState();
+        clearDisplayedWinLoseIfAny();
       });
       els.mbSymbolInput.addEventListener('keydown', submitFormOnEnter);
     }
@@ -2688,17 +2995,36 @@
     els.clearTicketBtn.addEventListener('click', () => {
       els.ticketNumberInput.value = '';
       updateTicketDigitCounter();
+      clearDisplayedWinLoseIfAny();
       els.ticketNumberInput.focus();
     });
 
-    document.querySelectorAll('input[name="mbSymbolMode"]').forEach(radio => {
-      radio.addEventListener('change', () => {
-        if (!els.checkResultSection.hidden && state.selectedStation?.region === 'MB') {
-          state.skipNextConfetti = true;
-          els.ticketForm.requestSubmit();
+    const handleMbTickChange = changedEl => {
+      if (changedEl && changedEl.checked) {
+        if (changedEl === els.mbTickMatch && els.mbTickDiff) {
+          els.mbTickDiff.checked = false;
+        } else if (changedEl === els.mbTickDiff && els.mbTickMatch) {
+          els.mbTickMatch.checked = false;
         }
-      });
-    });
+        if (els.mbSymbolInput) {
+          els.mbSymbolInput.value = '';
+          els.mbSymbolInput.disabled = true;
+        }
+      } else if (els.mbSymbolInput && !getMbTickChoice()) {
+        els.mbSymbolInput.disabled = false;
+      }
+
+      syncMbSymbolValidationUI();
+      syncCheckButtonStationState();
+      clearDisplayedWinLoseIfAny();
+    };
+
+    if (els.mbTickMatch) {
+      els.mbTickMatch.addEventListener('change', () => handleMbTickChange(els.mbTickMatch));
+    }
+    if (els.mbTickDiff) {
+      els.mbTickDiff.addEventListener('change', () => handleMbTickChange(els.mbTickDiff));
+    }
 
     els.regionTabs.addEventListener('click', evt => {
       const tabBtn = evt.target.closest('[data-region]');

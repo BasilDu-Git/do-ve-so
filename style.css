@@ -354,6 +354,18 @@ html[data-theme="dark"] .theme-toggle-btn .icon-sun {
   color: var(--text-main);
 }
 
+.checker-heading-main {
+  color: var(--text-main);
+}
+
+.checker-heading-highlight {
+  color: #B45309;
+}
+
+html[data-theme="dark"] .checker-heading-highlight {
+  color: #FBBF24;
+}
+
 .retention-tag {
   font-size: 0.78rem;
   font-weight: 700;
@@ -838,7 +850,8 @@ html[data-theme="dark"] .station-chip.is-selected {
   padding: 7px 14px;
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  user-select: none;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease, color 0.16s ease;
 }
 
 .radio-pill:hover {
@@ -847,9 +860,20 @@ html[data-theme="dark"] .station-chip.is-selected {
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.06);
 }
 
+.radio-pill.is-checked,
+.radio-pill:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--db-num-color);
+  font-weight: 700;
+}
+
 .radio-pill input {
+  width: 16px;
+  height: 16px;
   accent-color: var(--primary);
   margin: 0;
+  cursor: pointer;
 }
 
 .mb-code-input-wrap input {
@@ -872,6 +896,15 @@ html[data-theme="dark"] .station-chip.is-selected {
   box-shadow: 0 0 0 3px rgba(217, 31, 38, 0.15);
 }
 
+.mb-code-input-wrap input:disabled {
+  opacity: 0.48;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border-color: var(--border);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
 .mb-code-input-wrap input.is-invalid {
   border-color: #ef4444;
   background: var(--primary-soft);
@@ -882,6 +915,15 @@ html[data-theme="dark"] .station-chip.is-selected {
 html[data-theme="dark"] .mb-code-input-wrap input.is-invalid {
   border-color: #f87171;
   color: #fecaca;
+}
+
+.mb-symbol-hint:not([hidden]) {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--amber-text);
+  line-height: 1.45;
 }
 
 .mb-symbol-error:not([hidden]) {
