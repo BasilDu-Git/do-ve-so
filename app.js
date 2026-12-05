@@ -2698,10 +2698,8 @@
         focusWithoutScroll(els.ticketNumberInput);
         scrollToStep2OnDesktop();
       } else {
-        if (document.activeElement !== els.ticketNumberInput) {
-          focusWithoutScroll(els.ticketNumberInput);
-        }
-        scrollErrorBoxOnMobile(els.ticketNumberInput);
+        focusWithoutScroll(els.ticketNumberInput);
+  els.checkResultSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
       return;
     }
@@ -2716,10 +2714,8 @@
           focusWithoutScroll(els.mbSymbolInput);
           scrollToStep2OnDesktop();
         } else {
-          if (document.activeElement !== els.mbSymbolInput) {
-            focusWithoutScroll(els.mbSymbolInput);
-          }
-          scrollErrorBoxOnMobile(els.mbSymbolInput);
+          focusWithoutScroll(els.mbSymbolInput);
+              els.checkResultSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
         return;
       }
@@ -2732,7 +2728,7 @@
         if (onDesktop) {
           scrollToStep2OnDesktop();
         } else {
-          scrollErrorBoxOnMobile(null);
+          els.checkResultSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
         return;
       }
