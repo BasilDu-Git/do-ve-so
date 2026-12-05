@@ -1,8 +1,8 @@
 {
   "date": "2026-12-05",
   "dayOfWeek": 6,
-  "updatedAt": "2026-12-05T12:57:50.269Z",
-  "source": "xskt.com.vn",
+  "updatedAt": "2026-12-05T13:08:48.037Z",
+  "source": "minhngoc.net.vn",
   "regions": {
     "MN": [
       {
@@ -308,12 +308,12 @@
         "name": "Miền Bắc",
         "subtitle": "Nam Định",
         "maDB": [
-          "3ME",
           "4ME",
-          "6ME",
           "7ME",
+          "3ME",
+          "15ME",
           "8ME",
-          "15ME"
+          "6ME"
         ],
         "prizes": {
           "DB": [
