@@ -168,7 +168,7 @@
     });
   });
 
-  function pickDigits(text) {(text) {
+  function pickDigits(text) {
     var runs = (text || '').match(/\d+/g) || [];
     var best = '';
     for (var i = 0; i < runs.length; i++) {
@@ -283,7 +283,7 @@
     return { text: text.trim(), conf: conf, num: num };
   }
 
-async function dualRecognize(binCanvas, grayCanvas) {
+  async function dualRecognize(binCanvas, grayCanvas) {
     var results = [];
     var raws = [];
     var attempts = [
@@ -355,7 +355,7 @@ async function dualRecognize(binCanvas, grayCanvas) {
     }
   });
 
-    async function tryAutoScanOnce() {
+  async function tryAutoScanOnce() {
     if (!autoScanOn || !stream || ocrBusy || !ocrReady) return;
     if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
     ocrBusy = true;
