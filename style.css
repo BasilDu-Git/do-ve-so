@@ -276,7 +276,7 @@ html[data-theme="dark"] .site-header {
   flex-shrink: 0;
 }
 
-.theme-toggle-btn {
+.header-clock-stack{display:flex;flex-direction:column;align-items:center;gap:6px;}.visitor-counter{font-size:0.86rem;font-weight:600;font-variant-numeric:tabular-nums;background:rgba(0,0,0,0.22);border:1px solid rgba(255,255,255,0.18);padding:7px 14px;border-radius:var(--radius-pill);color:#ffffff;backdrop-filter:blur(6px);white-space:nowrap;min-width:220px;text-align:center;}.vc-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:4px;}.vc-sep{margin:0 6px;opacity:0.7;}.theme-toggle-btn {
   width: 40px;
   height: 40px;
   border-radius: 50%;
@@ -1904,7 +1904,7 @@ html[data-theme="dark"] .claim-deadline-note.is-urgent strong {
 
   .vn-clock {
     font-size: 0.81rem;
-    padding: 6px 12px;
+    padding: 6px 12px;}.visitor-counter{font-size:0.81rem;padding:6px 12px;
   }
 
   .main-content {
