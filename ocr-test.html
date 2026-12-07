@@ -105,7 +105,7 @@
       ocrWorker = await Tesseract.createWorker('eng', 1, { logger: function (m) {} });
       await ocrWorker.setParameters({
         tessedit_char_whitelist: '0123456789',
-        tessedit_pageseg_mode: '6'
+        tessedit_pageseg_mode: '7'
       });
       ocrReady = true;
       setStatus('San sang. Bam "Mo camera" de bat dau.');
@@ -167,6 +167,8 @@
       setStatus('Khong mo duoc camera (' + err.name + '). Hay dung nut chon anh ben duoi hoac kiem tra quyen camera.');
     });
   });
+
+
   function pickDigits(text) {
     var runs = (text || '').match(/\d+/g) || [];
     var best = '';
@@ -235,9 +237,7 @@
     c.width = srcCanvas.width;
     c.height = srcCanvas.height;
     var cx = c.getContext('2d');
-    try { cx.filter = 'blur(1px)'; } catch (e) {}
     cx.drawImage(srcCanvas, 0, 0);
-    try { cx.filter = 'none'; } catch (e) {}
     var img = cx.getImageData(0, 0, c.width, c.height);
     var d = img.data;
     for (var i = 0; i < d.length; i += 4) {
@@ -254,6 +254,7 @@
     cx.putImageData(img, 0, 0);
     return c;
   }
+
   function showCropPreview(fromCanvas) {
     cropImg.src = fromCanvas.toDataURL('image/png');
     cropPreview.style.display = 'block';
@@ -283,34 +284,37 @@
     return { text: text.trim(), conf: conf, num: num };
   }
 
-  async function dualRecognize(binCanvas, grayCanvas) {
+    async function dualRecognize(binCanvas, grayCanvas) {
     var results = [];
     var raws = [];
-    try {
-      var r1 = await recognizeWithPSM(binCanvas, '6');
-      raws.push(r1.text);
-      if (r1.num) results.push({ num: r1.num, raw: r1.text, conf: r1.conf, label: 'den trang' });
-    } catch (e) {}
-    try {
-      var r2 = await recognizeWithPSM(grayCanvas, '6');
-      raws.push(r2.text);
-      if (r2.num) results.push({ num: r2.num, raw: r2.text, conf: r2.conf, label: 'xam' });
-    } catch (e) {}
+    var attempts = [
+      { c: binCanvas, psm: '7', label: 'den trang' },
+      { c: grayCanvas, psm: '7', label: 'xam' },
+      { c: binCanvas, psm: '6', label: 'den trang' }
+    ];
+    for (var i = 0; i < attempts.length; i++) {
+      try {
+        var r = await recognizeWithPSM(attempts[i].c, attempts[i].psm);
+        raws.push(r.text);
+        if (r.num) results.push({ num: r.num, raw: r.text, conf: r.conf, label: attempts[i].label, psm: attempts[i].psm });
+      } catch (e) {}
+    }
     if (results.length === 0) {
       try {
         var r3 = await recognizeWithPSM(binCanvas, '11');
         raws.push(r3.text);
-        if (r3.num) results.push({ num: r3.num, raw: r3.text, conf: r3.conf, label: 'den trang' });
+        if (r3.num) results.push({ num: r3.num, raw: r3.text, conf: r3.conf, label: 'den trang', psm: '11' });
       } catch (e) {}
     }
-    try { await ocrWorker.setParameters({ tessedit_pageseg_mode: '6' }); } catch (e) {}
+    try { await ocrWorker.setParameters({ tessedit_pageseg_mode: '7' }); } catch (e) {}
     if (results.length > 0) {
       results.sort(function (a, b) { return b.conf - a.conf; });
       var b = results[0];
-      return { num: b.num, raw: b.raw, psm: '6', conf: b.conf, label: b.label };
+      return { num: b.num, raw: b.raw, psm: b.psm, conf: b.conf, label: b.label };
     }
     return { num: '', raw: raws.join(' | '), psm: '', conf: 0, label: '' };
   }
+
   function captureCropCanvas() {
     var vRect = video.getBoundingClientRect();
     var fRect = guideFrame.getBoundingClientRect();
@@ -352,23 +356,25 @@
     }
   });
 
-  async function tryAutoScanOnce() {
+    async function tryAutoScanOnce() {
     if (!autoScanOn || !stream || ocrBusy || !ocrReady) return;
     if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
     ocrBusy = true;
     try {
       var src = captureCropCanvas();
       var bin = makeProcessed(src, true);
-      var res = await ocrWorker.recognize(bin);
-      var data = (res && res.data) ? res.data : null;
-      var text = (data && data.text) ? data.text : '';
-      var conf = (data && typeof data.confidence === 'number') ? data.confidence : 0;
-      var num = pickTicketNumber(data, expectedDigits);
-      if (num) {
+      var found = null;
+      var r = await recognizeWithPSM(bin, '7');
+      if (r.num && r.conf >= 25) found = { num: r.num, text: r.text, conf: r.conf, psm: '7' };
+      if (!found) {
+        var r2 = await recognizeWithPSM(bin, '6');
+        if (r2.num && r2.conf >= 25) found = { num: r2.num, text: r2.text, conf: r2.conf, psm: '6' };
+      }
+      if (found) {
         stopAutoScan();
         stopCamera();
         showCropPreview(bin);
-        showResult(num, text.trim(), '6', conf, 'den trang');
+        showResult(found.num, found.text, found.psm, found.conf, 'den trang');
         setStatus('Quet tu dong xong. Kiem tra so ben duoi, sai thi sua tay roi bam "Dung so nay" hoac "Chup lai".');
       }
     } catch (e) {
@@ -376,6 +382,7 @@
       ocrBusy = false;
     }
   }
+
   captureBtn.addEventListener('click', async function () {
     if (!stream || video.readyState !== video.HAVE_ENOUGH_DATA) {
       setStatus('Camera chua san sang, cho xiu roi bam lai.');
