@@ -36,7 +36,7 @@
   <p>Trang test - chua gan vao trang chinh</p>
 </header>
 <main>
-  <p class="hint">Chon mien de biet can may so, mo camera, dat day so tren ve vao trong khung xanh (de so to, lap day khung) roi bam "Chup va doc so". Web se doc so, neu dung dinh dang thi chap nhan va hien so len cho bro xac nhan, sai so nao thi sua tay lai duoc.</p>
+  <p class="hint">Chon mien de biet can may so, mo camera, dua camera lai gan de day so lap day khung xanh (so cang to cang de doc) roi bam "Chup va doc so". Web se doc so, neu dung dinh dang thi chap nhan va hien so len cho bro xac nhan, sai so nao thi sua tay lai duoc.</p>
   <div class="seg">
     <button id="segMN" class="active">Mien Nam / Trung (6 so)</button>
     <button id="segMB">Mien Bac (5 so)</button>
@@ -144,6 +144,7 @@
     if (best.length >= expectedDigits) return best.slice(0, expectedDigits);
     return '';
   }
+
   function otsuThreshold(d) {
     var hist = new Array(256).fill(0);
     for (var i = 0; i < d.length; i += 4) hist[d[i]]++;
@@ -165,33 +166,40 @@
     return thresh;
   }
 
-  function preprocess(srcCanvas) {
-    var c = srcCanvas.getContext('2d');
-    var img = c.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+  function makeProcessed(srcCanvas, doBinarize) {
+    var c = document.createElement('canvas');
+    c.width = srcCanvas.width;
+    c.height = srcCanvas.height;
+    var cx = c.getContext('2d');
+    cx.drawImage(srcCanvas, 0, 0);
+    var img = cx.getImageData(0, 0, c.width, c.height);
     var d = img.data;
     for (var i = 0; i < d.length; i += 4) {
       var g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
       d[i] = d[i + 1] = d[i + 2] = g;
     }
-    var th = otsuThreshold(d);
-    for (var i = 0; i < d.length; i += 4) {
-      var v = d[i] > th ? 255 : 0;
-      d[i] = d[i + 1] = d[i + 2] = v;
+    if (doBinarize) {
+      var th = otsuThreshold(d);
+      for (var i = 0; i < d.length; i += 4) {
+        var v = d[i] > th ? 255 : 0;
+        d[i] = d[i + 1] = d[i + 2] = v;
+      }
     }
-    c.putImageData(img, 0, 0);
-    return srcCanvas;
+    cx.putImageData(img, 0, 0);
+    return c;
   }
 
-  function showCropPreview() {
-    cropImg.src = canvas.toDataURL('image/png');
+  function showCropPreview(fromCanvas) {
+    cropImg.src = fromCanvas.toDataURL('image/png');
     cropPreview.style.display = 'block';
   }
 
-  function showResult(num, raw, psm, conf) {
+  function showResult(num, raw, psm, conf, label) {
     resultNumInput.value = num;
     resultNumInput.maxLength = expectedDigits;
-    resultNote.textContent = 'So nay co ' + expectedDigits + ' chu so, dung dinh dang. Bro kiem tra lai, sai so nao thi sua tay truc tiep trong o roi bam "Dung so nay".';
-    rawTextEl.textContent = raw ? ('May doc duoc: ' + raw + (psm ? (' (cach ' + psm + ')') : '') + (typeof conf === 'number' ? (' - do tin cay ' + Math.round(conf) + '%') : '')) : '';
+    var warn = (typeof conf === 'number' && conf < 50) ? (' Do tin cay thap (' + Math.round(conf) + '%) - bro kiem tra ky tung so, sai thi sua tay ngay trong o.') : ' Bro kiem tra lai, sai so nao thi sua tay truc tiep trong o roi bam "Dung so nay".';
+    resultNote.textContent = 'So nay co ' + expectedDigits + ' chu so, dung dinh dang.' + warn;
+    rawTextEl.textContent = raw ? ('May doc duoc: ' + raw + (label ? (' (ban ' + label + ')') : '') + (psm ? (' (cach ' + psm + ')') : '') + (typeof conf === 'number' ? (' - do tin cay ' + Math.round(conf) + '%') : '')) : '';
     resultBox.style.display = 'block';
     resultBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
@@ -200,34 +208,56 @@
     setStatus('Chua doc duoc so hop le. Can lai day so cho to, lap day khung, du sang roi bam "Chup va doc so" lai.' + (raw ? (' (May doc duoc: ' + raw + ')') : ''));
   }
 
-  async function runOCRWithFallback(srcCanvas) {
+  async function ocrOnce(srcCanvas, psm) {
+    var res = await Tesseract.recognize(srcCanvas, 'eng', {
+      tessedit_char_whitelist: '0123456789',
+      tessedit_pageseg_mode: psm
+    });
+    var text = (res && res.data && res.data.text) ? res.data.text : '';
+    var conf = (res && res.data && typeof res.data.confidence === 'number') ? res.data.confidence : 0;
+    return { text: text.trim(), conf: conf, num: pickDigits(text) };
+  }
+
+  async function runOCRBest(srcCanvas, binCanvas) {
     if (ocrBusy) return null;
     ocrBusy = true;
-    var psms = ['7', '8'];
+    var grayCanvas = makeProcessed(srcCanvas, false);
     var lastRaw = '';
-    var lastConf = 0;
-    for (var i = 0; i < psms.length; i++) {
-      setStatus('Dang doc so (cach ' + (i + 1) + '/' + psms.length + '), cho xiu...');
+    var results = [];
+    var steps = [
+      { c: binCanvas, psm: '7', label: 'den trang' },
+      { c: grayCanvas, psm: '7', label: 'xam' }
+    ];
+    for (var i = 0; i < steps.length; i++) {
+      setStatus('Dang doc so (ban ' + steps[i].label + ' ' + (i + 1) + '/' + steps.length + '), cho xiu...');
       try {
-        var res = await Tesseract.recognize(srcCanvas, 'eng', {
-          tessedit_char_whitelist: '0123456789',
-          tessedit_pageseg_mode: psms[i]
-        });
-        var text = (res && res.data && res.data.text) ? res.data.text : '';
-        var conf = (res && res.data && typeof res.data.confidence === 'number') ? res.data.confidence : 0;
-        lastRaw = text.trim();
-        lastConf = conf;
-        var num = pickDigits(text);
-        if (num) {
-          ocrBusy = false;
-          return { num: num, raw: lastRaw, psm: psms[i], conf: conf };
-        }
+        var r = await ocrOnce(steps[i].c, steps[i].psm);
+        r.label = steps[i].label;
+        r.psm = steps[i].psm;
+        lastRaw = r.text;
+        if (r.num) results.push(r);
+      } catch (e) {
+      }
+    }
+    if (results.length === 0) {
+      setStatus('Dang thu them 1 cach doc nua, cho xiu...');
+      try {
+        var r2 = await ocrOnce(binCanvas, '8');
+        r2.label = 'den trang';
+        r2.psm = '8';
+        lastRaw = r2.text;
+        if (r2.num) results.push(r2);
       } catch (e) {
       }
     }
     ocrBusy = false;
-    return { num: '', raw: lastRaw, psm: '', conf: lastConf };
+    if (results.length > 0) {
+      results.sort(function (a, b) { return b.conf - a.conf; });
+      return { num: results[0].num, raw: results[0].text, psm: results[0].psm, conf: results[0].conf, label: results[0].label };
+    }
+    return { num: '', raw: lastRaw, psm: '', conf: 0, label: '' };
   }
+
   function captureCropCanvas() {
     var vRect = video.getBoundingClientRect();
     var fRect = guideFrame.getBoundingClientRect();
@@ -255,13 +285,13 @@
       return;
     }
     var src = captureCropCanvas();
-    preprocess(src);
-    showCropPreview();
-    var out = await runOCRWithFallback(src);
+    var binCanvas = makeProcessed(src, true);
+    showCropPreview(binCanvas);
+    var out = await runOCRBest(src, binCanvas);
     if (!out) return;
     if (out.num) {
       stopCamera();
-      showResult(out.num, out.raw, out.psm, out.conf);
+      showResult(out.num, out.raw, out.psm, out.conf, out.label);
       setStatus('Doc xong. Kiem tra so ben duoi, sai thi sua tay roi bam "Dung so nay" hoac "Chup lai".');
     } else {
       showFail(out.raw);
@@ -282,13 +312,13 @@
       canvas.width = w;
       canvas.height = h;
       ctx.drawImage(img, 0, 0, w, h);
-      preprocess(canvas);
-      showCropPreview();
-      var out = await runOCRWithFallback(canvas);
+      var binCanvas = makeProcessed(canvas, true);
+      showCropPreview(binCanvas);
+      var out = await runOCRBest(canvas, binCanvas);
       URL.revokeObjectURL(img.src);
       if (!out) return;
       if (out.num) {
-        showResult(out.num, out.raw, out.psm, out.conf);
+        showResult(out.num, out.raw, out.psm, out.conf, out.label);
         setStatus('Doc xong tu anh. Kiem tra so ben duoi, sai thi sua tay roi bam "Dung so nay" hoac chon anh khac.');
       } else {
         showFail(out.raw);
