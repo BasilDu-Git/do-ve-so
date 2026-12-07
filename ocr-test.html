@@ -24,8 +24,10 @@
   .btn-green { background: #16a34a; color: #fff; }
   #status { font-size: 0.9rem; margin: 8px 0; min-height: 1.2em; }
   #result { display: none; background: #fff; border: 2px solid #22c55e; border-radius: 12px; padding: 14px; margin-top: 12px; text-align: center; }
-  #resultNum { font-size: 2.4rem; font-weight: 900; letter-spacing: 0.12em; color: #d91f26; margin: 8px 0; }
+  #resultNumInput { font-size: 2rem; font-weight: 900; letter-spacing: 0.12em; color: #d91f26; text-align: center; width: 100%; box-sizing: border-box; border: 2px solid #d91f26; border-radius: 10px; padding: 8px; margin: 8px 0; }
   #rawText { font-size: 0.8rem; color: #888; word-break: break-all; }
+  #cropPreview { display: none; margin-top: 12px; }
+  #cropImg { max-width: 100%; border: 1px solid #ddd; border-radius: 8px; }
 </style>
 </head>
 <body>
@@ -34,7 +36,7 @@
   <p>Trang test - chua gan vao trang chinh</p>
 </header>
 <main>
-  <p class="hint">Chon mien de biet can may so, mo camera, dat day so tren ve vao trong khung xanh roi bam "Chup va doc so". Web se doc so, neu dung dinh dang thi chap nhan va hien so len cho bro xac nhan.</p>
+  <p class="hint">Chon mien de biet can may so, mo camera, dat day so tren ve vao trong khung xanh (de so to, lap day khung) roi bam "Chup va doc so". Web se doc so, neu dung dinh dang thi chap nhan va hien so len cho bro xac nhan, sai so nao thi sua tay lai duoc.</p>
   <div class="seg">
     <button id="segMN" class="active">Mien Nam / Trung (6 so)</button>
     <button id="segMB">Mien Bac (5 so)</button>
@@ -50,9 +52,13 @@
   <button class="btn btn-red" id="captureBtn" style="display:none">Chup va doc so</button>
   <label class="btn btn-grey" for="fileInput" style="text-align:center">Hoac chon anh co so ve</label>
   <input type="file" id="fileInput" accept="image/*" style="display:none">
+  <div id="cropPreview">
+    <p class="hint" style="margin:0 0 4px;">Anh may da doc (phan trong khung, da xu ly den trang):</p>
+    <img id="cropImg" alt="Anh may da doc">
+  </div>
   <div id="result">
     <strong>Doc duoc so ve:</strong>
-    <div id="resultNum"></div>
+    <input id="resultNumInput" inputmode="numeric" autocomplete="off" maxlength="6">
     <p class="hint" id="resultNote"></p>
     <button class="btn btn-green" id="acceptBtn">Dung so nay</button>
     <button class="btn btn-grey" id="againBtn">Chup lai</button>
@@ -73,9 +79,11 @@
   var captureBtn = document.getElementById('captureBtn');
   var fileInput = document.getElementById('fileInput');
   var resultBox = document.getElementById('result');
-  var resultNum = document.getElementById('resultNum');
+  var resultNumInput = document.getElementById('resultNumInput');
   var resultNote = document.getElementById('resultNote');
   var rawTextEl = document.getElementById('rawText');
+  var cropPreview = document.getElementById('cropPreview');
+  var cropImg = document.getElementById('cropImg');
   var acceptBtn = document.getElementById('acceptBtn');
   var againBtn = document.getElementById('againBtn');
   var segMN = document.getElementById('segMN');
@@ -88,11 +96,13 @@
     expectedDigits = 6;
     segMN.classList.add('active');
     segMB.classList.remove('active');
+    resultNumInput.maxLength = 6;
   });
   segMB.addEventListener('click', function () {
     expectedDigits = 5;
     segMB.classList.add('active');
     segMN.classList.remove('active');
+    resultNumInput.maxLength = 5;
   });
 
   function setStatus(t) { statusEl.textContent = t; }
@@ -110,6 +120,7 @@
       return;
     }
     resultBox.style.display = 'none';
+    cropPreview.style.display = 'none';
     setStatus('Dang mo camera... (nho cho phep truy cap camera)');
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (s) {
       stream = s;
@@ -118,7 +129,7 @@
       videoWrap.style.display = 'block';
       startBtn.style.display = 'none';
       captureBtn.style.display = 'block';
-      setStatus('Dat day so vao trong khung xanh roi bam "Chup va doc so".');
+      setStatus('De day so to, lap day khung xanh roi bam "Chup va doc so".');
     }).catch(function (err) {
       setStatus('Khong mo duoc camera (' + err.name + '). Hay dung nut chon anh ben duoi hoac kiem tra quyen camera.');
     });
@@ -133,38 +144,90 @@
     if (best.length >= expectedDigits) return best.slice(0, expectedDigits);
     return '';
   }
+  function otsuThreshold(d) {
+    var hist = new Array(256).fill(0);
+    for (var i = 0; i < d.length; i += 4) hist[d[i]]++;
+    var total = d.length / 4;
+    var sum = 0;
+    for (var t = 0; t < 256; t++) sum += t * hist[t];
+    var sumB = 0, wB = 0, maxVar = 0, thresh = 127;
+    for (var t = 0; t < 256; t++) {
+      wB += hist[t];
+      if (wB === 0) continue;
+      var wF = total - wB;
+      if (wF === 0) break;
+      sumB += t * hist[t];
+      var mB = sumB / wB;
+      var mF = (sum - sumB) / wF;
+      var v = wB * wF * (mB - mF) * (mB - mF);
+      if (v > maxVar) { maxVar = v; thresh = t; }
+    }
+    return thresh;
+  }
 
-  function showResult(num, raw) {
-    resultNum.textContent = num;
-    resultNote.textContent = 'So nay co ' + expectedDigits + ' chu so, dung dinh dang. Tren web chinh, so nay se tu dien vao o so ve.';
-    rawTextEl.textContent = raw ? ('May doc duoc: ' + raw) : '';
+  function preprocess(srcCanvas) {
+    var c = srcCanvas.getContext('2d');
+    var img = c.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+    var d = img.data;
+    for (var i = 0; i < d.length; i += 4) {
+      var g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      d[i] = d[i + 1] = d[i + 2] = g;
+    }
+    var th = otsuThreshold(d);
+    for (var i = 0; i < d.length; i += 4) {
+      var v = d[i] > th ? 255 : 0;
+      d[i] = d[i + 1] = d[i + 2] = v;
+    }
+    c.putImageData(img, 0, 0);
+    return srcCanvas;
+  }
+
+  function showCropPreview() {
+    cropImg.src = canvas.toDataURL('image/png');
+    cropPreview.style.display = 'block';
+  }
+
+  function showResult(num, raw, psm, conf) {
+    resultNumInput.value = num;
+    resultNumInput.maxLength = expectedDigits;
+    resultNote.textContent = 'So nay co ' + expectedDigits + ' chu so, dung dinh dang. Bro kiem tra lai, sai so nao thi sua tay truc tiep trong o roi bam "Dung so nay".';
+    rawTextEl.textContent = raw ? ('May doc duoc: ' + raw + (psm ? (' (cach ' + psm + ')') : '') + (typeof conf === 'number' ? (' - do tin cay ' + Math.round(conf) + '%') : '')) : '';
     resultBox.style.display = 'block';
     resultBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   function showFail(raw) {
-    setStatus('Chua doc duoc so hop le. Can lai day so vao trong khung, du sang roi bam "Chup va doc so" lai.' + (raw ? (' (May doc duoc: ' + raw + ')') : ''));
+    setStatus('Chua doc duoc so hop le. Can lai day so cho to, lap day khung, du sang roi bam "Chup va doc so" lai.' + (raw ? (' (May doc duoc: ' + raw + ')') : ''));
   }
 
-  async function runOCR(sourceCanvas) {
+  async function runOCRWithFallback(srcCanvas) {
     if (ocrBusy) return null;
     ocrBusy = true;
-    setStatus('Dang doc so, cho xiu...');
-    try {
-      var res = await Tesseract.recognize(sourceCanvas, 'eng', {
-        tessedit_char_whitelist: '0123456789',
-        tessedit_pageseg_mode: '7'
-      });
-      var text = (res && res.data && res.data.text) ? res.data.text : '';
-      return text;
-    } catch (e) {
-      setStatus('Loi khi doc so (' + (e && e.message ? e.message : 'khong ro') + '). Thu lai.');
-      return null;
-    } finally {
-      ocrBusy = false;
+    var psms = ['7', '8'];
+    var lastRaw = '';
+    var lastConf = 0;
+    for (var i = 0; i < psms.length; i++) {
+      setStatus('Dang doc so (cach ' + (i + 1) + '/' + psms.length + '), cho xiu...');
+      try {
+        var res = await Tesseract.recognize(srcCanvas, 'eng', {
+          tessedit_char_whitelist: '0123456789',
+          tessedit_pageseg_mode: psms[i]
+        });
+        var text = (res && res.data && res.data.text) ? res.data.text : '';
+        var conf = (res && res.data && typeof res.data.confidence === 'number') ? res.data.confidence : 0;
+        lastRaw = text.trim();
+        lastConf = conf;
+        var num = pickDigits(text);
+        if (num) {
+          ocrBusy = false;
+          return { num: num, raw: lastRaw, psm: psms[i], conf: conf };
+        }
+      } catch (e) {
+      }
     }
+    ocrBusy = false;
+    return { num: '', raw: lastRaw, psm: '', conf: lastConf };
   }
-
   function captureCropCanvas() {
     var vRect = video.getBoundingClientRect();
     var fRect = guideFrame.getBoundingClientRect();
@@ -174,22 +237,15 @@
     var cy = (fRect.top - vRect.top) * sy;
     var cw = fRect.width * sx;
     var ch = fRect.height * sy;
-    var padX = cw * 0.12, padY = ch * 0.25;
+    var padX = cw * 0.08, padY = ch * 0.12;
     cx = Math.max(0, cx - padX);
     cy = Math.max(0, cy - padY);
     cw = Math.min(video.videoWidth - cx, cw + padX * 2);
     ch = Math.min(video.videoHeight - cy, ch + padY * 2);
-    var scale = 2;
+    var scale = 3;
     canvas.width = Math.max(1, Math.round(cw * scale));
     canvas.height = Math.max(1, Math.round(ch * scale));
     ctx.drawImage(video, cx, cy, cw, ch, 0, 0, canvas.width, canvas.height);
-    var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    var d = img.data;
-    for (var i = 0; i < d.length; i += 4) {
-      var g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      d[i] = d[i + 1] = d[i + 2] = g;
-    }
-    ctx.putImageData(img, 0, 0);
     return canvas;
   }
 
@@ -199,15 +255,16 @@
       return;
     }
     var src = captureCropCanvas();
-    var text = await runOCR(src);
-    if (text === null) return;
-    var num = pickDigits(text);
-    if (num) {
+    preprocess(src);
+    showCropPreview();
+    var out = await runOCRWithFallback(src);
+    if (!out) return;
+    if (out.num) {
       stopCamera();
-      showResult(num, text.trim());
-      setStatus('Doc xong. Kiem tra so ben duoi roi bam "Dung so nay" hoac "Chup lai".');
+      showResult(out.num, out.raw, out.psm, out.conf);
+      setStatus('Doc xong. Kiem tra so ben duoi, sai thi sua tay roi bam "Dung so nay" hoac "Chup lai".');
     } else {
-      showFail(text.trim());
+      showFail(out.raw);
     }
   });
 
@@ -215,6 +272,7 @@
     var file = fileInput.files && fileInput.files[0];
     if (!file) return;
     resultBox.style.display = 'none';
+    cropPreview.style.display = 'none';
     setStatus('Dang doc anh...');
     var img = new Image();
     img.onload = async function () {
@@ -224,15 +282,16 @@
       canvas.width = w;
       canvas.height = h;
       ctx.drawImage(img, 0, 0, w, h);
-      var text = await runOCR(canvas);
+      preprocess(canvas);
+      showCropPreview();
+      var out = await runOCRWithFallback(canvas);
       URL.revokeObjectURL(img.src);
-      if (text === null) return;
-      var num = pickDigits(text);
-      if (num) {
-        showResult(num, text.trim());
-        setStatus('Doc xong tu anh. Kiem tra so ben duoi roi bam "Dung so nay" hoac chon anh khac.');
+      if (!out) return;
+      if (out.num) {
+        showResult(out.num, out.raw, out.psm, out.conf);
+        setStatus('Doc xong tu anh. Kiem tra so ben duoi, sai thi sua tay roi bam "Dung so nay" hoac chon anh khac.');
       } else {
-        showFail(text.trim());
+        showFail(out.raw);
       }
     };
     img.onerror = function () { setStatus('Khong doc duoc file anh nay.'); };
@@ -241,11 +300,17 @@
   });
 
   acceptBtn.addEventListener('click', function () {
-    setStatus('Da nhan so ' + resultNum.textContent + '. (Trang test - tren web chinh so nay se tu dien vao o so ve.)');
+    var v = (resultNumInput.value || '').replace(/\D/g, '');
+    if (v.length !== expectedDigits) {
+      setStatus('So phai co dung ' + expectedDigits + ' chu so, bro kiem tra lai trong o roi bam "Dung so nay".');
+      return;
+    }
+    setStatus('Da nhan so ' + v + '. (Trang test - tren web chinh so nay se tu dien vao o so ve.)');
   });
 
   againBtn.addEventListener('click', function () {
     resultBox.style.display = 'none';
+    cropPreview.style.display = 'none';
     setStatus('');
     startBtn.style.display = 'block';
   });
