@@ -16,8 +16,8 @@
   .seg button.active { background: #d91f26; color: #fff; }
   #videoWrap { position: relative; width: 100%; background: #000; border-radius: 12px; overflow: hidden; display: none; }
   #video { width: 100%; display: block; }
-  #guideFrame { position: absolute; left: 8%; top: 38%; width: 84%; height: 24%; border: 3px solid #22c55e; border-radius: 10px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,0.45); }
-  #guideLabel { position: absolute; left: 8%; top: calc(38% - 30px); color: #fff; font-size: 0.85rem; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.8); pointer-events: none; }
+  #guideFrame { position: absolute; left: 8%; top: 41%; width: 84%; height: 18%; border: 3px solid #22c55e; border-radius: 10px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,0.45); }
+  #guideLabel { position: absolute; left: 8%; top: calc(41% - 30px); color: #fff; font-size: 0.85rem; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.8); pointer-events: none; }
   .btn { display: block; width: 100%; padding: 13px; margin: 10px 0; font-size: 1rem; font-weight: 700; border: none; border-radius: 10px; cursor: pointer; box-sizing: border-box; }
   .btn-red { background: #d91f26; color: #fff; }
   .btn-grey { background: #e5e7eb; color: #222; }
@@ -37,7 +37,7 @@
   <p>Trang test - chua gan vao trang chinh</p>
 </header>
 <main>
-  <p class="hint">Chon mien de biet can may so, mo camera, dua camera lai gan de day so lap day khung xanh (so cang to cang de doc). Bam "Bat quet tu dong" de may tu doc lien tuc khi thay so, khoi can bam chup nhieu lan. Hoac bam "Chup va doc so" de doc 1 lan.</p>
+  <p class="hint">Chon mien de biet can may so, mo camera, dua camera LAI GAN de day so TO, lap day khung xanh (chi can day so trong khung, khong can ca to ve). Bam "Bat quet tu dong" de may tu doc lien tuc khi thay so, khoi can bam chup nhieu lan. Hoac bam "Chup va doc so" de doc 1 lan.</p>
   <div class="seg">
     <button id="segMN" class="active">Mien Nam / Trung (6 so)</button>
     <button id="segMB">Mien Bac (5 so)</button>
@@ -45,7 +45,7 @@
   <div id="videoWrap">
     <video id="video" playsinline muted></video>
     <div id="guideFrame"></div>
-    <div id="guideLabel">Dat day so vao trong khung</div>
+    <div id="guideLabel">Chi de day so vao trong khung</div>
   </div>
   <canvas id="canvas" style="display:none"></canvas>
   <p id="status">Dang chuan bi bo doc so...</p>
@@ -105,7 +105,7 @@
       ocrWorker = await Tesseract.createWorker('eng', 1, { logger: function (m) {} });
       await ocrWorker.setParameters({
         tessedit_char_whitelist: '0123456789',
-        tessedit_pageseg_mode: '7'
+        tessedit_pageseg_mode: '6'
       });
       ocrReady = true;
       setStatus('San sang. Bam "Mo camera" de bat dau.');
@@ -145,7 +145,6 @@
     autoScanBtn.style.display = 'none';
     startBtn.style.display = 'block';
   }
-
   startBtn.addEventListener('click', function () {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setStatus('Trinh duyet nay khong ho tro mo camera. Hay dung nut chon anh ben duoi.');
@@ -221,7 +220,6 @@
     cx.putImageData(img, 0, 0);
     return c;
   }
-
   function showCropPreview(fromCanvas) {
     cropImg.src = fromCanvas.toDataURL('image/png');
     cropPreview.style.display = 'block';
@@ -238,32 +236,42 @@
   }
 
   function showFail(raw) {
-    setStatus('Chua doc duoc so hop le. Can lai day so cho to, lap day khung, du sang roi bam "Chup va doc so" lai.' + (raw ? (' (May doc duoc: ' + raw + ')') : ''));
+    setStatus('Chua doc duoc so hop le. Dua camera lai gan hon de day so TO, lap day khung (chi can day so, khong can ca to ve), du sang roi bam "Chup va doc so" lai. Hoac thu chon anh co so ve ben duoi.' + (raw ? (' (May doc duoc: ' + raw + ')') : ''));
+  }
+
+  async function recognizeWithPSM(canvasImg, psm) {
+    await ocrWorker.setParameters({ tessedit_pageseg_mode: psm });
+    var res = await ocrWorker.recognize(canvasImg);
+    var text = (res && res.data && res.data.text) ? res.data.text : '';
+    var conf = (res && res.data && typeof res.data.confidence === 'number') ? res.data.confidence : 0;
+    return { text: text.trim(), conf: conf, num: pickDigits(text) };
   }
 
   async function dualRecognize(binCanvas, grayCanvas) {
     var results = [];
     var raws = [];
     try {
-      var r1 = await ocrWorker.recognize(binCanvas);
-      var t1 = (r1 && r1.data && r1.data.text) ? r1.data.text : '';
-      var c1 = (r1 && r1.data && typeof r1.data.confidence === 'number') ? r1.data.confidence : 0;
-      raws.push(t1.trim());
-      var n1 = pickDigits(t1);
-      if (n1) results.push({ num: n1, raw: t1.trim(), conf: c1, label: 'den trang' });
+      var r1 = await recognizeWithPSM(binCanvas, '6');
+      raws.push(r1.text);
+      if (r1.num) results.push({ num: r1.num, raw: r1.text, conf: r1.conf, label: 'den trang' });
     } catch (e) {}
     try {
-      var r2 = await ocrWorker.recognize(grayCanvas);
-      var t2 = (r2 && r2.data && r2.data.text) ? r2.data.text : '';
-      var c2 = (r2 && r2.data && typeof r2.data.confidence === 'number') ? r2.data.confidence : 0;
-      raws.push(t2.trim());
-      var n2 = pickDigits(t2);
-      if (n2) results.push({ num: n2, raw: t2.trim(), conf: c2, label: 'xam' });
+      var r2 = await recognizeWithPSM(grayCanvas, '6');
+      raws.push(r2.text);
+      if (r2.num) results.push({ num: r2.num, raw: r2.text, conf: r2.conf, label: 'xam' });
     } catch (e) {}
+    if (results.length === 0) {
+      try {
+        var r3 = await recognizeWithPSM(binCanvas, '11');
+        raws.push(r3.text);
+        if (r3.num) results.push({ num: r3.num, raw: r3.text, conf: r3.conf, label: 'den trang' });
+      } catch (e) {}
+    }
+    try { await ocrWorker.setParameters({ tessedit_pageseg_mode: '6' }); } catch (e) {}
     if (results.length > 0) {
       results.sort(function (a, b) { return b.conf - a.conf; });
       var b = results[0];
-      return { num: b.num, raw: b.raw, psm: '7', conf: b.conf, label: b.label };
+      return { num: b.num, raw: b.raw, psm: '6', conf: b.conf, label: b.label };
     }
     return { num: '', raw: raws.join(' | '), psm: '', conf: 0, label: '' };
   }
@@ -308,7 +316,6 @@
       startAutoScan();
     }
   });
-
   async function tryAutoScanOnce() {
     if (!autoScanOn || !stream || ocrBusy || !ocrReady) return;
     if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
@@ -324,7 +331,7 @@
         stopAutoScan();
         stopCamera();
         showCropPreview(bin);
-        showResult(num, text.trim(), '7', conf, 'den trang');
+        showResult(num, text.trim(), '6', conf, 'den trang');
         setStatus('Quet tu dong xong. Kiem tra so ben duoi, sai thi sua tay roi bam "Dung so nay" hoac "Chup lai".');
       }
     } catch (e) {
@@ -362,7 +369,6 @@
       ocrBusy = false;
     }
   });
-
   fileInput.addEventListener('change', function () {
     var file = fileInput.files && fileInput.files[0];
     if (!file) return;
