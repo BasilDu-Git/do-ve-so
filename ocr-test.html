@@ -145,6 +145,7 @@
     autoScanBtn.style.display = 'none';
     startBtn.style.display = 'block';
   }
+
   startBtn.addEventListener('click', function () {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setStatus('Trinh duyet nay khong ho tro mo camera. Hay dung nut chon anh ben duoi.');
@@ -166,7 +167,6 @@
       setStatus('Khong mo duoc camera (' + err.name + '). Hay dung nut chon anh ben duoi hoac kiem tra quyen camera.');
     });
   });
-
   function pickDigits(text) {
     var runs = (text || '').match(/\d+/g) || [];
     var best = '';
@@ -175,6 +175,38 @@
     }
     if (best.length >= expectedDigits) return best.slice(0, expectedDigits);
     return '';
+  }
+
+  function pickTicketNumber(data, expectedDigits) {
+    var text = (data && data.text) ? data.text : '';
+    var words = (data && data.words) ? data.words : [];
+    var digitWords = [];
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      var t = (w.text || '').replace(/\D/g, '');
+      if (!t) continue;
+      var bb = w.bbox || null;
+      var h = bb ? (bb.y1 - bb.y0) : 0;
+      var yC = bb ? ((bb.y0 + bb.y1) / 2) : 0;
+      var x0 = bb ? bb.x0 : 0;
+      digitWords.push({ text: t, h: h, yC: yC, x0: x0 });
+    }
+    if (digitWords.length) {
+      var exact = digitWords.filter(function (w) { return w.text.length === expectedDigits; });
+      if (exact.length) {
+        exact.sort(function (a, b) { return b.h - a.h; });
+        return exact[0].text;
+      }
+      digitWords.sort(function (a, b) { return b.h - a.h; });
+      var tallest = digitWords[0];
+      var line = digitWords.filter(function (w) { return Math.abs(w.yC - tallest.yC) <= Math.max(8, tallest.h * 0.6); });
+      line.sort(function (a, b) { return a.x0 - b.x0; });
+      var joined = '';
+      for (var j = 0; j < line.length; j++) joined += line[j].text;
+      if (joined.length >= expectedDigits) return joined.slice(0, expectedDigits);
+      if (tallest.text.length >= expectedDigits) return tallest.text.slice(0, expectedDigits);
+    }
+    return pickDigits(text);
   }
 
   function otsuThreshold(d) {
@@ -203,7 +235,9 @@
     c.width = srcCanvas.width;
     c.height = srcCanvas.height;
     var cx = c.getContext('2d');
+    try { cx.filter = 'blur(1px)'; } catch (e) {}
     cx.drawImage(srcCanvas, 0, 0);
+    try { cx.filter = 'none'; } catch (e) {}
     var img = cx.getImageData(0, 0, c.width, c.height);
     var d = img.data;
     for (var i = 0; i < d.length; i += 4) {
@@ -242,9 +276,11 @@
   async function recognizeWithPSM(canvasImg, psm) {
     await ocrWorker.setParameters({ tessedit_pageseg_mode: psm });
     var res = await ocrWorker.recognize(canvasImg);
-    var text = (res && res.data && res.data.text) ? res.data.text : '';
-    var conf = (res && res.data && typeof res.data.confidence === 'number') ? res.data.confidence : 0;
-    return { text: text.trim(), conf: conf, num: pickDigits(text) };
+    var data = (res && res.data) ? res.data : null;
+    var text = (data && data.text) ? data.text : '';
+    var conf = (data && typeof data.confidence === 'number') ? data.confidence : 0;
+    var num = pickTicketNumber(data, expectedDigits);
+    return { text: text.trim(), conf: conf, num: num };
   }
 
   async function dualRecognize(binCanvas, grayCanvas) {
@@ -275,7 +311,6 @@
     }
     return { num: '', raw: raws.join(' | '), psm: '', conf: 0, label: '' };
   }
-
   function captureCropCanvas() {
     var vRect = video.getBoundingClientRect();
     var fRect = guideFrame.getBoundingClientRect();
@@ -316,6 +351,7 @@
       startAutoScan();
     }
   });
+
   async function tryAutoScanOnce() {
     if (!autoScanOn || !stream || ocrBusy || !ocrReady) return;
     if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
@@ -324,9 +360,10 @@
       var src = captureCropCanvas();
       var bin = makeProcessed(src, true);
       var res = await ocrWorker.recognize(bin);
-      var text = (res && res.data && res.data.text) ? res.data.text : '';
-      var conf = (res && res.data && typeof res.data.confidence === 'number') ? res.data.confidence : 0;
-      var num = pickDigits(text);
+      var data = (res && res.data) ? res.data : null;
+      var text = (data && data.text) ? data.text : '';
+      var conf = (data && typeof data.confidence === 'number') ? data.confidence : 0;
+      var num = pickTicketNumber(data, expectedDigits);
       if (num) {
         stopAutoScan();
         stopCamera();
@@ -339,7 +376,6 @@
       ocrBusy = false;
     }
   }
-
   captureBtn.addEventListener('click', async function () {
     if (!stream || video.readyState !== video.HAVE_ENOUGH_DATA) {
       setStatus('Camera chua san sang, cho xiu roi bam lai.');
@@ -369,6 +405,7 @@
       ocrBusy = false;
     }
   });
+
   fileInput.addEventListener('change', function () {
     var file = fileInput.files && fileInput.files[0];
     if (!file) return;
