@@ -3117,3 +3117,29 @@
     }
   });
 })();
+// Firebase visitor counter: Online + Tong truy cap (Realtime Database)
+(function(){
+  try{
+    var el=document.getElementById('visitorCounter');
+    if(!el)return;
+    if(typeof firebase==='undefined'){el.style.display='none';return;}
+    var firebaseConfig={apiKey:'AIzaSyBtd8CaT1w_VBo3M9ivQZpioiuBeXJbv3Y',authDomain:'dovesonhanh.firebaseapp.com',databaseURL:'https://dovesonhanh-default-rtdb.asia-southeast1.firebasedatabase.app',projectId:'dovesonhanh',storageBucket:'dovesonhanh.firebasestorage.app',messagingSenderId:'823137941008',appId:'1:823137941008:web:839fe21a48586886f57c95'};
+    if(!firebase.apps.length){firebase.initializeApp(firebaseConfig);}
+    var db=firebase.database();
+    var totalEl=document.getElementById('totalCount');
+    var onlineEl=document.getElementById('onlineCount');
+    try{
+      if(!sessionStorage.getItem('doveso_counted')){
+        db.ref('stats/totalVisits').transaction(function(v){return (v||0)+1;},function(){try{sessionStorage.setItem('doveso_counted','1');}catch(e){}});
+      }
+    }catch(e){}
+    db.ref('stats/totalVisits').on('value',function(s){if(totalEl){var v=s.val();totalEl.textContent=(v==null?'–':Number(v).toLocaleString('vi-VN'));}},function(){el.style.display='none';});
+    var myId='u'+Date.now()+'_'+Math.random().toString(36).slice(2);
+    var myRef=db.ref('presence/'+myId);
+    myRef.set(true);
+    myRef.onDisconnect().remove();
+    db.ref('presence').on('value',function(s){if(onlineEl){var v=s.val();onlineEl.textContent=v?Object.keys(v).length:0;}},function(){el.style.display='none';});
+  }catch(e){
+    try{var c=document.getElementById('visitorCounter');if(c)c.style.display='none';}catch(_){}
+  }
+})();
