@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Test quet ma QR ve so - Do Ve So Nhanh</title>
+<style>
+  body { font-family: 'Be Vietnam Pro', system-ui, sans-serif; margin: 0; background: #fff7f7; color: #222; }
+  header { background: linear-gradient(135deg, #9f1218, #d91f26); color: #fff; padding: 14px 16px; text-align: center; }
+  header h1 { margin: 0; font-size: 1.15rem; }
+  header p { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.9; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  #videoWrap { position: relative; width: 100%; background: #000; border-radius: 12px; overflow: hidden; }
+  #video { width: 100%; display: block; }
+  #scanBox { position: absolute; inset: 18%; border: 3px solid #22c55e; border-radius: 12px; pointer-events: none; }
+  .btn { display: block; width: 100%; padding: 13px; margin: 10px 0; font-size: 1rem; font-weight: 700; border: none; border-radius: 10px; cursor: pointer; box-sizing: border-box; }
+  .btn-red { background: #d91f26; color: #fff; }
+  .btn-grey { background: #e5e7eb; color: #222; }
+  #result { display: none; background: #fff; border: 2px solid #22c55e; border-radius: 12px; padding: 14px; margin-top: 12px; word-break: break-all; }
+  #resultText { font-size: 1rem; white-space: pre-wrap; }
+  .hint { font-size: 0.9rem; color: #555; }
+  #status { font-size: 0.9rem; margin: 8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Test quet ma QR ve so</h1>
+  <p>Trang test - chua gan vao trang chinh</p>
+</header>
+<main>
+  <p class="hint">Bam "Mo camera" roi lia camera vao ma QR tren to ve so. Web se doc noi dung ma QR va hien ra ben duoi de minh xem no chua gi.</p>
+  <div id="videoWrap" style="display:none">
+    <video id="video" playsinline muted></video>
+    <div id="scanBox"></div>
+  </div>
+  <canvas id="canvas" style="display:none"></canvas>
+  <p id="status"></p>
+  <button class="btn btn-red" id="startBtn">Mo camera quet QR</button>
+  <label class="btn btn-grey" for="fileInput" style="text-align:center">Hoac chon anh co ma QR</label>
+  <input type="file" id="fileInput" accept="image/*" style="display:none">
+  <div id="result">
+    <strong>Doc duoc ma QR:</strong>
+    <p id="resultText"></p>
+    <button class="btn btn-red" id="againBtn">Quet lai</button>
+  </div>
+  <p class="hint">Luu y: trang nay chi de test - no chi hien noi dung ma QR, chua tu dien so ve hay do gi het. Sau khi biet ma QR chua gi, minh moi gan quet QR vao trang do chinh.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+(function () {
+  var video = document.getElementById('video');
+  var videoWrap = document.getElementById('videoWrap');
+  var canvas = document.getElementById('canvas');
+  var ctx = canvas.getContext('2d');
+  var statusEl = document.getElementById('status');
+  var startBtn = document.getElementById('startBtn');
+  var fileInput = document.getElementById('fileInput');
+  var resultBox = document.getElementById('result');
+  var resultText = document.getElementById('resultText');
+  var againBtn = document.getElementById('againBtn');
+  var stream = null;
+  var rafId = null;
+  var scanning = false;
+  function showResult(text) {
+    stopScan();
+    resultText.textContent = text;
+    resultBox.style.display = 'block';
+    resultBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function stopScan() {
+    scanning = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    videoWrap.style.display = 'none';
+    startBtn.style.display = 'block';
+  }
+  function tick() {
+    if (!scanning) return;
+    if (video.readyState === video.HAVE_ENOUGH_DATA) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      var code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+      if (code && code.data) { showResult(code.data); return; }
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+  startBtn.addEventListener('click', function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      statusEl.textContent = 'Trinh duyet nay khong ho tro mo camera. Hay dung nut chon anh ben duoi.';
+      return;
+    }
+    resultBox.style.display = 'none';
+    statusEl.textContent = 'Dang mo camera... (nho cho phep truy cap camera)';
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (s) {
+      stream = s;
+      video.srcObject = s;
+      video.play();
+      videoWrap.style.display = 'block';
+      startBtn.style.display = 'none';
+      statusEl.textContent = 'Dang quet... lia camera vao ma QR tren ve.';
+      scanning = true;
+      tick();
+    }).catch(function (err) {
+      statusEl.textContent = 'Khong mo duoc camera (' + err.name + '). Hay dung nut chon anh ben duoi hoac kiem tra quyen camera.';
+    });
+  });
+  fileInput.addEventListener('change', function () {
+    var file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    resultBox.style.display = 'none';
+    statusEl.textContent = 'Dang doc anh...';
+    var img = new Image();
+    img.onload = function () {
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      ctx.drawImage(img, 0, 0);
+      var imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      var code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'attemptBoth' });
+      if (code && code.data) { showResult(code.data); }
+      else { statusEl.textContent = 'Khong tim thay ma QR trong anh nay. Thu chup gan hon, du sang va ngay ngan.'; }
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = function () { statusEl.textContent = 'Khong doc duoc file anh nay.'; };
+    img.src = URL.createObjectURL(file);
+    fileInput.value = '';
+  });
+  againBtn.addEventListener('click', function () {
+    resultBox.style.display = 'none';
+    statusEl.textContent = '';
+    startBtn.style.display = 'block';
+  });
+})();
+</script>
+</body>
+</html>
