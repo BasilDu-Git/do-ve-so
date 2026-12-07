@@ -40,7 +40,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261205-v17">
+  <link rel="stylesheet" href="style.css?v=20261205-v19">
 </head>
 <body>
   <header class="site-header">
@@ -54,7 +54,7 @@
       <a class="header-logo-link" href="./" aria-label="Về trang chủ Dò Vé Số nhanh"><img class="header-logo" src="logo-dovesonhanh.png" alt="Logo Dò Vé Số nhanh" width="120" height="120"></a>
 
       <div class="header-actions">
-        <div class="vn-clock" id="vnClock" aria-label="Giờ Việt Nam hiện tại">--:--:-- • --/--/----</div>
+        <div class="header-clock-stack"><div class="vn-clock" id="vnClock" aria-label="Giờ Việt Nam hiện tại">--:--:-- • --/--/----</div><div class="visitor-counter" id="visitorCounter" aria-label="Số người đang online và tổng lượt truy cập"><span class="vc-online"><span class="vc-dot"></span>Online: <b id="onlineCount">–</b></span><span class="vc-sep">•</span><span class="vc-total">👁 Tổng: <b id="totalCount">–</b></span></div></div>
         <button
           type="button"
           class="theme-toggle-btn"
@@ -336,6 +336,6 @@
     </button>
   </div>
 
-  <script src="app.js?v=20261205-v17"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script><script src="app.js?v=20261205-v18"></script>
 </body>
 </html>
