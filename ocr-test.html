@@ -168,8 +168,7 @@
     });
   });
 
-
-  function pickDigits(text) {
+  function pickDigits(text) {(text) {
     var runs = (text || '').match(/\d+/g) || [];
     var best = '';
     for (var i = 0; i < runs.length; i++) {
@@ -284,7 +283,7 @@
     return { text: text.trim(), conf: conf, num: num };
   }
 
-    async function dualRecognize(binCanvas, grayCanvas) {
+async function dualRecognize(binCanvas, grayCanvas) {
     var results = [];
     var raws = [];
     var attempts = [
