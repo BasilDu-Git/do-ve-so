@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Test doc so ve bang camera (OCR) - Do Ve So Nhanh</title>
+<style>
+  body { font-family: 'Be Vietnam Pro', system-ui, sans-serif; margin: 0; background: #fff7f7; color: #222; }
+  header { background: linear-gradient(135deg, #9f1218, #d91f26); color: #fff; padding: 14px 16px; text-align: center; }
+  header h1 { margin: 0; font-size: 1.15rem; }
+  header p { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.9; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  .hint { font-size: 0.9rem; color: #555; }
+  .seg { display: flex; gap: 8px; margin: 10px 0; }
+  .seg button { flex: 1; padding: 11px 6px; font-size: 0.95rem; font-weight: 700; border: 2px solid #d91f26; border-radius: 10px; background: #fff; color: #d91f26; cursor: pointer; }
+  .seg button.active { background: #d91f26; color: #fff; }
+  #videoWrap { position: relative; width: 100%; background: #000; border-radius: 12px; overflow: hidden; display: none; }
+  #video { width: 100%; display: block; }
+  #guideFrame { position: absolute; left: 8%; top: 38%; width: 84%; height: 24%; border: 3px solid #22c55e; border-radius: 10px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,0.45); }
+  #guideLabel { position: absolute; left: 8%; top: calc(38% - 30px); color: #fff; font-size: 0.85rem; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.8); pointer-events: none; }
+  .btn { display: block; width: 100%; padding: 13px; margin: 10px 0; font-size: 1rem; font-weight: 700; border: none; border-radius: 10px; cursor: pointer; box-sizing: border-box; }
+  .btn-red { background: #d91f26; color: #fff; }
+  .btn-grey { background: #e5e7eb; color: #222; }
+  .btn-green { background: #16a34a; color: #fff; }
+  #status { font-size: 0.9rem; margin: 8px 0; min-height: 1.2em; }
+  #result { display: none; background: #fff; border: 2px solid #22c55e; border-radius: 12px; padding: 14px; margin-top: 12px; text-align: center; }
+  #resultNum { font-size: 2.4rem; font-weight: 900; letter-spacing: 0.12em; color: #d91f26; margin: 8px 0; }
+  #rawText { font-size: 0.8rem; color: #888; word-break: break-all; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Test doc so ve bang camera (OCR)</h1>
+  <p>Trang test - chua gan vao trang chinh</p>
+</header>
+<main>
+  <p class="hint">Chon mien de biet can may so, mo camera, dat day so tren ve vao trong khung xanh roi bam "Chup va doc so". Web se doc so, neu dung dinh dang thi chap nhan va hien so len cho bro xac nhan.</p>
+  <div class="seg">
+    <button id="segMN" class="active">Mien Nam / Trung (6 so)</button>
+    <button id="segMB">Mien Bac (5 so)</button>
+  </div>
+  <div id="videoWrap">
+    <video id="video" playsinline muted></video>
+    <div id="guideFrame"></div>
+    <div id="guideLabel">Dat day so vao trong khung</div>
+  </div>
+  <canvas id="canvas" style="display:none"></canvas>
+  <p id="status">Dang chuan bi bo doc so...</p>
+  <button class="btn btn-red" id="startBtn">Mo camera</button>
+  <button class="btn btn-red" id="captureBtn" style="display:none">Chup va doc so</button>
+  <label class="btn btn-grey" for="fileInput" style="text-align:center">Hoac chon anh co so ve</label>
+  <input type="file" id="fileInput" accept="image/*" style="display:none">
+  <div id="result">
+    <strong>Doc duoc so ve:</strong>
+    <div id="resultNum"></div>
+    <p class="hint" id="resultNote"></p>
+    <button class="btn btn-green" id="acceptBtn">Dung so nay</button>
+    <button class="btn btn-grey" id="againBtn">Chup lai</button>
+    <p id="rawText"></p>
+  </div>
+  <p class="hint">Luu y: trang nay chi de test. Tren web chinh, nut "Dung so nay" se tu dien so vao o so ve de bro do luon.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+(function () {
+  var video = document.getElementById('video');
+  var videoWrap = document.getElementById('videoWrap');
+  var guideFrame = document.getElementById('guideFrame');
+  var canvas = document.getElementById('canvas');
+  var ctx = canvas.getContext('2d');
+  var statusEl = document.getElementById('status');
+  var startBtn = document.getElementById('startBtn');
+  var captureBtn = document.getElementById('captureBtn');
+  var fileInput = document.getElementById('fileInput');
+  var resultBox = document.getElementById('result');
+  var resultNum = document.getElementById('resultNum');
+  var resultNote = document.getElementById('resultNote');
+  var rawTextEl = document.getElementById('rawText');
+  var acceptBtn = document.getElementById('acceptBtn');
+  var againBtn = document.getElementById('againBtn');
+  var segMN = document.getElementById('segMN');
+  var segMB = document.getElementById('segMB');
+  var expectedDigits = 6;
+  var stream = null;
+  var ocrBusy = false;
+
+  segMN.addEventListener('click', function () {
+    expectedDigits = 6;
+    segMN.classList.add('active');
+    segMB.classList.remove('active');
+  });
+  segMB.addEventListener('click', function () {
+    expectedDigits = 5;
+    segMB.classList.add('active');
+    segMN.classList.remove('active');
+  });
+
+  function setStatus(t) { statusEl.textContent = t; }
+
+  function stopCamera() {
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    videoWrap.style.display = 'none';
+    captureBtn.style.display = 'none';
+    startBtn.style.display = 'block';
+  }
+
+  startBtn.addEventListener('click', function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('Trinh duyet nay khong ho tro mo camera. Hay dung nut chon anh ben duoi.');
+      return;
+    }
+    resultBox.style.display = 'none';
+    setStatus('Dang mo camera... (nho cho phep truy cap camera)');
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (s) {
+      stream = s;
+      video.srcObject = s;
+      video.play();
+      videoWrap.style.display = 'block';
+      startBtn.style.display = 'none';
+      captureBtn.style.display = 'block';
+      setStatus('Dat day so vao trong khung xanh roi bam "Chup va doc so".');
+    }).catch(function (err) {
+      setStatus('Khong mo duoc camera (' + err.name + '). Hay dung nut chon anh ben duoi hoac kiem tra quyen camera.');
+    });
+  });
+
+  function pickDigits(text) {
+    var runs = (text || '').match(/\d+/g) || [];
+    var best = '';
+    for (var i = 0; i < runs.length; i++) {
+      if (runs[i].length > best.length) best = runs[i];
+    }
+    if (best.length >= expectedDigits) return best.slice(0, expectedDigits);
+    return '';
+  }
+
+  function showResult(num, raw) {
+    resultNum.textContent = num;
+    resultNote.textContent = 'So nay co ' + expectedDigits + ' chu so, dung dinh dang. Tren web chinh, so nay se tu dien vao o so ve.';
+    rawTextEl.textContent = raw ? ('May doc duoc: ' + raw) : '';
+    resultBox.style.display = 'block';
+    resultBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function showFail(raw) {
+    setStatus('Chua doc duoc so hop le. Can lai day so vao trong khung, du sang roi bam "Chup va doc so" lai.' + (raw ? (' (May doc duoc: ' + raw + ')') : ''));
+  }
+
+  async function runOCR(sourceCanvas) {
+    if (ocrBusy) return null;
+    ocrBusy = true;
+    setStatus('Dang doc so, cho xiu...');
+    try {
+      var res = await Tesseract.recognize(sourceCanvas, 'eng', {
+        tessedit_char_whitelist: '0123456789',
+        tessedit_pageseg_mode: '7'
+      });
+      var text = (res && res.data && res.data.text) ? res.data.text : '';
+      return text;
+    } catch (e) {
+      setStatus('Loi khi doc so (' + (e && e.message ? e.message : 'khong ro') + '). Thu lai.');
+      return null;
+    } finally {
+      ocrBusy = false;
+    }
+  }
+
+  function captureCropCanvas() {
+    var vRect = video.getBoundingClientRect();
+    var fRect = guideFrame.getBoundingClientRect();
+    var sx = video.videoWidth / vRect.width;
+    var sy = video.videoHeight / vRect.height;
+    var cx = (fRect.left - vRect.left) * sx;
+    var cy = (fRect.top - vRect.top) * sy;
+    var cw = fRect.width * sx;
+    var ch = fRect.height * sy;
+    var padX = cw * 0.12, padY = ch * 0.25;
+    cx = Math.max(0, cx - padX);
+    cy = Math.max(0, cy - padY);
+    cw = Math.min(video.videoWidth - cx, cw + padX * 2);
+    ch = Math.min(video.videoHeight - cy, ch + padY * 2);
+    var scale = 2;
+    canvas.width = Math.max(1, Math.round(cw * scale));
+    canvas.height = Math.max(1, Math.round(ch * scale));
+    ctx.drawImage(video, cx, cy, cw, ch, 0, 0, canvas.width, canvas.height);
+    var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    var d = img.data;
+    for (var i = 0; i < d.length; i += 4) {
+      var g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      d[i] = d[i + 1] = d[i + 2] = g;
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas;
+  }
+
+  captureBtn.addEventListener('click', async function () {
+    if (!stream || video.readyState !== video.HAVE_ENOUGH_DATA) {
+      setStatus('Camera chua san sang, cho xiu roi bam lai.');
+      return;
+    }
+    var src = captureCropCanvas();
+    var text = await runOCR(src);
+    if (text === null) return;
+    var num = pickDigits(text);
+    if (num) {
+      stopCamera();
+      showResult(num, text.trim());
+      setStatus('Doc xong. Kiem tra so ben duoi roi bam "Dung so nay" hoac "Chup lai".');
+    } else {
+      showFail(text.trim());
+    }
+  });
+
+  fileInput.addEventListener('change', function () {
+    var file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    resultBox.style.display = 'none';
+    setStatus('Dang doc anh...');
+    var img = new Image();
+    img.onload = async function () {
+      var maxW = 1600;
+      var w = img.naturalWidth, h = img.naturalHeight;
+      if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+      canvas.width = w;
+      canvas.height = h;
+      ctx.drawImage(img, 0, 0, w, h);
+      var text = await runOCR(canvas);
+      URL.revokeObjectURL(img.src);
+      if (text === null) return;
+      var num = pickDigits(text);
+      if (num) {
+        showResult(num, text.trim());
+        setStatus('Doc xong tu anh. Kiem tra so ben duoi roi bam "Dung so nay" hoac chon anh khac.');
+      } else {
+        showFail(text.trim());
+      }
+    };
+    img.onerror = function () { setStatus('Khong doc duoc file anh nay.'); };
+    img.src = URL.createObjectURL(file);
+    fileInput.value = '';
+  });
+
+  acceptBtn.addEventListener('click', function () {
+    setStatus('Da nhan so ' + resultNum.textContent + '. (Trang test - tren web chinh so nay se tu dien vao o so ve.)');
+  });
+
+  againBtn.addEventListener('click', function () {
+    resultBox.style.display = 'none';
+    setStatus('');
+    startBtn.style.display = 'block';
+  });
+
+  setStatus('San sang. Bam "Mo camera" de bat dau (bo doc so se tai khi chup lan dau, can mang).');
+})();
+</script>
+</body>
+</html>
