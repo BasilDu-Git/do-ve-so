@@ -1,7 +1,7 @@
 {
   "date": "2026-12-29",
   "dayOfWeek": 2,
-  "updatedAt": "2026-12-29T12:15:35.735Z",
+  "updatedAt": "2026-12-29T12:31:26.455Z",
   "source": "xskt.com.vn",
   "regions": {
     "MN": [
@@ -223,14 +223,7 @@
         "code": "mien-bac",
         "name": "Miền Bắc",
         "subtitle": "Quảng Ninh",
-        "maDB": [
-          "1NH",
-          "6NH",
-          "7NH",
-          "10NH",
-          "11NH",
-          "13NH"
-        ],
+        "maDB": [],
         "prizes": {
           "DB": [
             "83154"
